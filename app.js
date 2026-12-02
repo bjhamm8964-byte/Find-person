@@ -28,6 +28,7 @@ const ids = [
   "personManagement","closeManagement","managementTitle","managementSummaryView","impressionSummary","managementNote","leaveCount","contributionCount","disciplineCount","disciplineLevel","advancementLevel","latestDiscipline","toggleCadre","editImpression","addDiscipline","cadreEditor","cadreRoleButtons","cadreRoleInput","removeCadre","cancelCadre","saveCadre","impressionEditor","impressionButtons","managementNoteInput","cancelImpression","saveImpression","disciplineEditor","managementRecordKindButtons","disciplineOnlyFields","disciplineTypeButtons","disciplineSeverityButtons","recordFactLabel","disciplineFact","cancelDiscipline","saveDiscipline","toast"
 ];
 ids.push("personalTagList", "addPersonalTag");
+ids.push("saveBatch", "openSavedBatches", "savedBatchesDialog", "savedBatches", "batchFeedback", "batchSearchResults", "copyHomeworkMissing", "homeworkCopyStatus");
 ids.push("checkHomework", "homeworkDialog", "homeworkSummary", "homeworkMissingTitle", "homeworkMissing", "homeworkAwayTitle", "homeworkAway");
 const els = Object.fromEntries(ids.map((id) => [id, $(id)]));
 
@@ -645,7 +646,20 @@ function renderStudents() {
 function seatingNames() {
   return (state.seating?.groups || []).flatMap((group) => (group.rows || []).flat()).filter(Boolean);
 }
+const seatingGroupsByPerspective = {};
+let seatingPageY = 0;
+function rememberSeatingGroup() {
+  const rail = els.seatingBoard.querySelector(".seating-groups");
+  if (!rail?.clientWidth || rail.scrollWidth <= rail.clientWidth || !rail.firstElementChild) return;
+  const left = rail.firstElementChild.offsetLeft + rail.scrollLeft;
+  const group = [...rail.children].reduce((closest, candidate) =>
+    Math.abs(candidate.offsetLeft - left) < Math.abs(closest.offsetLeft - left) ? candidate : closest
+  );
+  seatingGroupsByPerspective[rail.dataset.perspective] = group.dataset.group;
+}
+
 function renderSeating() {
+  rememberSeatingGroup();
   els.seatingBoard.replaceChildren();
   if (!state.seating) {
     els.seatingDate.textContent = "尚未导入"; els.seatingCount.textContent = "";
@@ -670,11 +684,11 @@ function renderSeating() {
   els.seatingBoard.classList.toggle("student-perspective", studentView);
   els.seatingNotice.textContent = studentView ? "左右滑动切换1～4组 · 学生视角：打印后交给纪律委员圈出吵闹区域" : unmatched.length ? `${unmatched.length} 个姓名未匹配名册，请核对座位表` : state.seatingEdit ? "左右滑动切换大组 · 按住姓名拖到另一座位即可互换，修改自动保存在本机" : state.studentsPack ? "左右滑动切换1～4组 · 点击姓名查看详情 · 红框表示当前不在班" : "座位表已就绪，可直接打印或另存为 PDF";
   const back = document.createElement("div"); back.className = `seating-stage${studentView ? " student-stage-front" : ""}`; back.textContent = studentView ? "讲台（教室前方）" : "教室后方"; els.seatingBoard.append(back);
-  const groups = document.createElement("div"); groups.className = "seating-groups";
+  const groups = document.createElement("div"); groups.className = "seating-groups"; groups.dataset.perspective = state.seatingPerspective;
   const displayGroups = state.seating.groups.map((group, groupIndex) => ({ group, groupIndex }));
   if (studentView) displayGroups.reverse();
   displayGroups.forEach(({ group, groupIndex }) => {
-    const card = document.createElement("section"); card.className = "seating-group"; card.setAttribute("aria-label", `第${groupIndex + 1}大组`);
+    const card = document.createElement("section"); card.className = "seating-group"; card.dataset.group = groupIndex; card.setAttribute("aria-label", `第${groupIndex + 1}大组`);
     const title = document.createElement("h3"); title.textContent = `第${groupIndex + 1}大组`; card.append(title);
     const pair = document.createElement("div"); pair.className = "seating-pair";
     const displayRows = (group.rows || []).map((row, rowIndex) => ({ row, rowIndex }));
@@ -691,6 +705,9 @@ function renderSeating() {
   });
   const front = document.createElement("div"); front.className = `seating-front${studentView ? " seating-rear" : ""}`; front.innerHTML = `<span>${studentView ? "教室后方" : "讲台"}</span>`;
   els.seatingBoard.append(groups, front);
+  const remembered = seatingGroupsByPerspective[state.seatingPerspective];
+  const group = [...groups.children].find((item) => item.dataset.group === remembered);
+  if (group && groups.clientWidth) groups.scrollLeft = group.offsetLeft - groups.firstElementChild.offsetLeft;
 }
 
 function seatNode(name, groupIndex, rowIndex, columnIndex, matchedNames) {
@@ -736,7 +753,11 @@ function smallPerson(student, name, status = "在班", subtext = "") {
 function renderDuty() {
   const view=window.FindDuty||{},today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'}).format(new Date()),date=view.date||today;
   const current=view.date===date,plan=current?view.plan:null;
-  els.dateLabel.textContent=date;els.dutyTitle.textContent=(date===today?'今日':date<today?'昨日':'明日')+'值日 · 只读';els.dutyList.replaceChildren();
+  const offset = (Date.parse(date) - Date.parse(today)) / 86400000;
+  const prefix = ({ "-1": "昨日", 0: "今日", 1: "明日" })[offset] || "";
+  els.dateLabel.textContent = date;
+  els.dutyTitle.textContent = prefix + "值日 · 只读";
+  els.dutyList.replaceChildren();
   const synced=current&&view.lastSync?new Date(view.lastSync).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}):'';
   els.dutyWeekNotice.textContent=!view.connected?'请先连接：导入教室白板只读连接文件。':view.error?view.error+(synced?' · 显示缓存，最后获取 '+synced:' · 暂无当天缓存'):'最后获取 '+(synced||'尚未获取')+' · 仅显示值日App已发布安排';
   if(!plan){els.dutyList.append(emptyNode(!view.connected?'连接后查看所选日期安排':view.error?'暂时无法获取所选日期安排':'该日期尚未发布'));return;}
@@ -755,7 +776,7 @@ function renderDorm() {
   rooms.forEach((room) => {
     const section = document.createElement("section"); section.className = "dorm-room";
     const absent = room.members.filter((m) => statusFor(typeof m === "string" ? m : m.name) !== "在班").length;
-    section.innerHTML = `<div class="dorm-room-head"><div><h3>${room.room}</h3><p>舍长：${room.leader || "未设置"}</p></div><span>${room.members.length} 人${absent ? ` · ${absent} 人不在班` : ""}</span></div><div class="dorm-members"></div>`;
+    section.innerHTML = `<div class="dorm-room-head"><div><h3>${room.room}</h3><p>舍长：${room.leader || "未设置"}</p></div><span>当前${room.members.length - absent}人【共${room.members.length}人 · ${absent}人不在班】</span></div><div class="dorm-members"></div>`;
     const grid = section.querySelector(".dorm-members");
     const roomNames = room.members.map((raw) => typeof raw === "string" ? raw : raw.name);
     room.members.forEach((raw) => { const member = typeof raw === "string" ? {name:raw} : raw; const person = smallPerson(studentByName(member.name), member.name, statusFor(member.name), member.bed || ""); person.addEventListener("click", () => openPerson(member.name, roomNames)); grid.append(person); });
@@ -799,11 +820,97 @@ async function openHomeworkCheck() {
     records.forEach((record) => { const chip = document.createElement("span"); chip.className = "homework-name"; chip.textContent = showStatus ? `${record.name} · ${record.status}` : record.name; container.append(chip); });
   };
   renderNames(els.homeworkMissing,result.missing,false); renderNames(els.homeworkAway,result.away,true);
+  const missing = result.missing.map((record) => record.name);
+  els.homeworkCopyStatus.textContent = "";
+  els.copyHomeworkMissing.disabled = !missing.length;
+  els.copyHomeworkMissing.onclick = async () => {
+    const text = missing.join("、");
+    try { await navigator.clipboard.writeText(text); els.homeworkCopyStatus.textContent = "已复制未交名单"; }
+    catch { window.prompt("长按复制未交名单", text); }
+  };
   els.homeworkDialog.showModal();
 }
 function renderPicked() {
   els.pickedList.replaceChildren(); if (!state.picked.size) { els.pickedList.append(emptyNode("先在上方搜索，再轻点照片加入")); return; }
   [...state.picked].forEach((name) => { const student = studentByName(name); const row = document.createElement("div"); row.className = "picked-person"; row.innerHTML = `<img alt="${name}" src="${imageFor(student)}"><div><strong>${name}</strong><small>${statusFor(name)}</small></div><button type="button" aria-label="移除${name}">×</button>`; row.querySelector("button").addEventListener("click", () => togglePick(name)); els.pickedList.append(row); });
+}
+
+const savedBatchesKey = "saved-point-batches-v1";
+async function updateSavedBatches(change) {
+  const db = await openDB();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, "readwrite");
+      const store = tx.objectStore(STORE_NAME);
+      const request = store.get(savedBatchesKey);
+      let entries;
+      request.onsuccess = () => {
+        entries = change(request.result || []);
+        store.put(entries, savedBatchesKey);
+      };
+      tx.oncomplete = () => resolve(entries);
+      tx.onabort = () => reject(tx.error);
+    });
+  } finally { db.close(); }
+}
+
+function updateBatchCount(entries) {
+  if (entries.length) els.openSavedBatches.dataset.count = entries.length;
+  else delete els.openSavedBatches.dataset.count;
+  els.openSavedBatches.setAttribute("aria-label", `待办名单（${entries.length}条）`);
+}
+
+function renderSavedBatches(entries) {
+  updateBatchCount(entries);
+  els.savedBatches.replaceChildren();
+  if (!entries.length) { els.savedBatches.append(emptyNode("暂无已保存名单")); return; }
+  for (const entry of entries) {
+    const card = document.createElement("details");
+    card.className = "saved-batch";
+    const header = document.createElement("summary");
+    const date = new Date(entry.savedAt);
+    header.textContent = localDateKey(date) + " " + formatCopyTime(date) + ` · ${entry.names.length} 人`;
+    const label = document.createElement("strong");
+    const preview = entry.note || entry.names.join("、");
+    label.textContent = " · " + (preview.length > 26 ? preview.slice(0, 26) + "…" : preview);
+    header.append(label);
+    const names = document.createElement("p");
+    names.textContent = entry.names.join("、");
+    card.append(header, names);
+    if (entry.note) {
+      const note = document.createElement("p");
+      note.textContent = entry.note;
+      card.append(note);
+    }
+    const actions = document.createElement("div");
+    actions.className = "saved-batch-actions";
+    const use = document.createElement("button");
+    use.type = "button"; use.className = "secondary-button"; use.textContent = "用此名单";
+    use.onclick = () => {
+      state.picked = new Set(entry.names.filter((name) => studentByName(name)));
+      els.batchNote.value = entry.note;
+      localStorage.setItem("find-person-note", entry.note);
+      persistPicked();
+      state.query = ""; els.searchInput.value = "";
+      renderPicked(); renderStudents();
+      els.savedBatchesDialog.close();
+      els.batchFeedback.textContent = "已载入名单和备注";
+    };
+    const remove = document.createElement("button");
+    remove.type = "button"; remove.className = "text-button danger"; remove.textContent = "删除";
+    remove.onclick = async () => {
+      if (!window.confirm("删除这条待办名单？")) return;
+      try {
+        const remaining = await updateSavedBatches((items) => items.filter((item) => item.id !== entry.id));
+        updateBatchCount(remaining);
+        card.remove();
+        if (!remaining.length) renderSavedBatches(remaining);
+      } catch { window.alert("删除失败，请重试"); }
+    };
+    actions.append(use, remove);
+    card.append(actions);
+    els.savedBatches.append(card);
+  }
 }
 
 function showViewerPerson(index) {
@@ -868,11 +975,31 @@ async function persistPerson(closeAfter = true, quiet = false) {
 async function savePerson() { await persistPerson(true, false); }
 
 function setMode(mode) {
-  if (mode === "batch" && state.mode !== "batch") { state.query = ""; els.searchInput.value = ""; }
+  const changed = mode !== state.mode;
+  if (changed && state.mode === "seating") {
+    seatingPageY = window.scrollY;
+    rememberSeatingGroup();
+  }
+  if (mode === "batch" && changed) { state.query = ""; els.searchInput.value = ""; }
   if (mode !== "find") state.pickMode = false;
-  state.mode = mode; document.querySelectorAll(".mode").forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
+  state.mode = mode;
+  document.querySelectorAll(".mode").forEach((button) => {
+    const active = button.dataset.mode === mode;
+    button.classList.toggle("active", active);
+    if (active) button.setAttribute("aria-current", "true");
+    else button.removeAttribute("aria-current");
+  });
+  if (mode === "batch") {
+    if (els.findView.parentElement !== els.batchSearchResults) els.batchSearchResults.append(els.findView);
+  } else if (els.findView.parentElement !== els.app) els.searchPanel.after(els.findView);
   els.findView.classList.toggle("hidden", mode !== "find"); els.seatingView.classList.toggle("hidden", mode !== "seating"); els.dutyView.classList.toggle("hidden", mode !== "duty"); els.dormView.classList.toggle("hidden", mode !== "dorm"); els.whereView.classList.toggle("hidden", mode !== "where"); els.batchView.classList.toggle("hidden", mode !== "batch"); els.searchPanel.classList.toggle("hidden", !["find","batch"].includes(mode));
-  if (mode === "seating") renderSeating(); if (mode === "duty") { renderDuty(); window.refreshFindDuty?.(); } if (mode === "dorm") renderDorm(); if (mode === "where") renderWhere(); if (mode === "find") renderStudents(); if (mode === "batch") { renderStudents(); renderPicked(); setTimeout(() => els.searchInput.focus(),50); }
+  if (mode === "seating") renderSeating();
+  if (mode === "duty") { renderDuty(); window.refreshFindDuty?.(); }
+  if (mode === "dorm") renderDorm();
+  if (mode === "where") renderWhere();
+  if (mode === "find" || mode === "batch") renderStudents();
+  if (mode === "batch") renderPicked();
+  if (changed) window.scrollTo(0, mode === "seating" ? seatingPageY : 0);
 }
 function renderDataStatus() {
   els.dataStatus.textContent = `当前名册 · ${activeStudents().length} 名在读学生 · 照片 ${students().filter((s)=>s.image).length}/${students().length}`;
@@ -916,9 +1043,31 @@ els.seatingSetupPrintFile.addEventListener("change", async (event) => {
 els.studentSetupFile.addEventListener("change", (e) => importDataFile(e.target.files[0],"students")); els.studentFile.addEventListener("change", (e) => importDataFile(e.target.files[0],"students")); els.dormFile.addEventListener("change", (e) => importDataFile(e.target.files[0],"dorm")); els.seatingFile.addEventListener("change", (e) => importDataFile(e.target.files[0],"seating")); els.managementFile.addEventListener("change", (e) => importDataFile(e.target.files[0],"management"));
 els.dataButton.addEventListener("click", () => { renderDataStatus(); els.dataDialog.showModal(); }); els.exportStudents.addEventListener("click", () => exportJS("FIND_PERSON_STUDENTS_DATA",state.studentsPack,`students-data-${TODAY}.js`)); els.exportDorm.addEventListener("click", () => exportJS("FIND_PERSON_DORM_DATA",state.dorm,`dorm-data-${TODAY}.js`)); els.exportSeating.addEventListener("click", () => exportJS("FIND_PERSON_SEATING_DATA",state.seating,`seating-data-${state.seating?.date || TODAY}.js`));
 els.exportManagement.addEventListener("click", () => exportJS("FIND_PERSON_MANAGEMENT_DATA",managementExportPayload(),`management-data-${TODAY}.js`));
-els.forgetData.addEventListener("click", async () => { if (!window.confirm("确定清除这台设备上的学生、值日、宿舍、座位、历史留存和管理记录吗？请先导出需要的备份。")) return; await clearDB(); state.studentsPack=state.duty=state.dorm=state.seating=null; state.whereabouts={}; state.leaves={}; state.history={}; state.management={}; state.dutyOps=normalizeDutyOps(null); state.autoArchive=true; els.autoArchive.checked=true; state.picked.clear(); persistPicked(); els.dataDialog.close(); renderAll(); toast("已清除本机全部数据"); });
+els.forgetData.addEventListener("click", async () => { if (!window.confirm("确定清除这台设备上的学生、值日、宿舍、座位、历史留存、管理记录和待办名单吗？请先导出需要的备份。")) return; await clearDB(); state.studentsPack=state.duty=state.dorm=state.seating=null; state.whereabouts={}; state.leaves={}; state.history={}; state.management={}; state.dutyOps=normalizeDutyOps(null); state.autoArchive=true; els.autoArchive.checked=true; state.picked.clear(); persistPicked(); updateBatchCount([]); els.dataDialog.close(); renderAll(); toast("已清除本机全部数据"); });
 els.batchNote.value = localStorage.getItem("find-person-note") || ""; els.batchNote.addEventListener("input", () => localStorage.setItem("find-person-note",els.batchNote.value)); els.clearBatch.addEventListener("click", () => { state.picked.clear(); persistPicked(); renderPicked(); renderStudents(); toast("已清空点名组"); });
 els.checkHomework.addEventListener("click", openHomeworkCheck);
+els.saveBatch.addEventListener("click", async () => {
+  if (!state.picked.size) { els.batchFeedback.textContent = "请先选择学生"; return; }
+  const entry = {
+    id: globalThis.crypto?.randomUUID?.() || Date.now() + "-" + Math.random().toString(36).slice(2),
+    savedAt: new Date().toISOString(),
+    names: [...state.picked],
+    note: els.batchNote.value.trim(),
+  };
+  els.saveBatch.disabled = true;
+  try {
+    const entries = await updateSavedBatches((items) => [entry, ...items]);
+    updateBatchCount(entries);
+    els.batchFeedback.textContent = "已保存到待办";
+  } catch { els.batchFeedback.textContent = "保存失败，请检查本机存储后重试"; }
+  finally { els.saveBatch.disabled = false; }
+});
+els.openSavedBatches.addEventListener("click", async () => {
+  try {
+    renderSavedBatches(await dbGet(savedBatchesKey) || []);
+    els.savedBatchesDialog.showModal();
+  } catch { els.batchFeedback.textContent = "无法读取本机待办"; }
+});
 els.copyBatch.addEventListener("click", async () => { if (!state.picked.size) return toast("还没有选择学生"); const text=batchSummaryText([...state.picked],els.batchNote.value); try { await navigator.clipboard.writeText(text); toast("名单与备注已复制"); } catch { window.prompt("长按复制",text); } });
 els.copyWhereSummary.addEventListener("click", async () => { const text = whereaboutsSummaryText(); try { await navigator.clipboard.writeText(text); toast("今日去向信息已复制"); } catch { window.prompt("长按复制", text); } });
 els.personPhotoFile.addEventListener("change", async (e) => { if (!e.target.files[0]) return; try { state.pendingPhoto=await compressPhoto(e.target.files[0]); els.personPhoto.src=state.pendingPhoto; toast("照片已处理，点保存生效"); } catch { toast("照片处理失败"); } }); els.savePerson.addEventListener("click",savePerson);
@@ -988,6 +1137,7 @@ window.findPersonReady=(async () => {
     if (!state.studentsPack && legacy?.students) { state.studentsPack={version:legacy.version,className:legacy.className,students:legacy.students}; ensureStudentIds(state.studentsPack); state.duty=state.duty||legacy.duty||null; state.dorm=state.dorm||legacy.dorm||null; state.seating=state.seating||legacy.seating||null; await Promise.all([dbSet("students",state.studentsPack),dbSet("duty",state.duty),dbSet("dorm",state.dorm),dbSet("seating",state.seating),dbSet("duty-ops-v1",state.dutyOps)]); }
   } catch { toast("无法读取本机数据"); }
   renderAll();
+  dbGet(savedBatchesKey).then((entries) => updateBatchCount(entries || [])).catch(() => {});
   if (state.studentsPack && state.autoArchive) await saveDailySnapshot("打开应用");
   scheduleDayRollover();
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(()=>{});

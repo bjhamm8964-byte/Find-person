@@ -11,7 +11,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.svg">
-  <link rel="stylesheet" href="styles.css?v=20261124-presence2">
+  <link rel="stylesheet" href="styles.css?v=20261202-mobile">
 </head>
 <body>
   <header class="topbar">
@@ -30,14 +30,6 @@
     </section>
 
     <div id="app" class="hidden">
-      <nav class="mode-switch" aria-label="功能模式">
-        <button class="mode active" data-mode="find" type="button"><span>找人</span></button>
-        <button class="mode" data-mode="seating" type="button"><span>座位</span></button>
-        <button class="mode" data-mode="duty" type="button"><span>值日</span></button>
-        <button class="mode" data-mode="dorm" type="button"><span>宿舍</span></button>
-        <button class="mode" data-mode="where" type="button"><span>去向</span></button>
-        <button class="mode" data-mode="batch" type="button"><span>点人</span><b id="batchCount" class="count">0</b></button>
-      </nav>
 
       <section id="searchPanel" class="search-panel">
         <label class="search-box">
@@ -69,11 +61,11 @@
           <p id="seatingPrintMeta"></p>
           <p id="seatingPrintInstruction" class="seating-print-instruction"></p>
         </header>
-        <div class="section-heading seating-heading">
-          <div><p id="seatingDate" class="eyebrow"></p><h2>按座位找人</h2></div>
-          <div class="seating-tools"><span id="seatingCount"></span><button id="seatingPerspectiveToggle" class="layout-toggle" type="button">学生视角</button><label class="layout-toggle file-button">导入并打印<input id="seatingPrintFile" type="file" accept=".js,text/javascript,application/javascript"></label><button id="seatingPrintButton" class="layout-toggle" type="button">打印 / PDF</button><button id="seatingEditToggle" class="layout-toggle" type="button">调整座位</button><button id="seatingExportQuick" class="layout-toggle" type="button">导出 JS</button></div>
-        </div>
         <section id="seatingBoard" class="seating-board" aria-label="班级座位表"></section>
+        <div class="seating-heading">
+          <div class="seating-meta"><h2>座位工具</h2><p><span id="seatingDate"></span><span id="seatingCount"></span></p></div>
+          <div class="seating-tools"><button id="seatingPerspectiveToggle" class="layout-toggle" type="button">学生视角</button><label class="layout-toggle file-button">导入并打印<input id="seatingPrintFile" type="file" accept=".js,text/javascript,application/javascript"></label><button id="seatingPrintButton" class="layout-toggle" type="button">打印 / PDF</button><button id="seatingEditToggle" class="layout-toggle" type="button">调整座位</button><button id="seatingExportQuick" class="layout-toggle" type="button">导出 JS</button></div>
+        </div>
         <p id="seatingNotice" class="swipe-tip">点击姓名查看学生详情</p>
       </section>
 
@@ -104,67 +96,103 @@
 
       <section id="batchView" class="view hidden">
         <div class="section-heading"><div><p class="eyebrow">临时点名组</p><h2>要交代的人</h2></div><button id="clearBatch" class="text-button danger" type="button">清空</button></div>
-        <textarea id="batchNote" rows="3" placeholder="备注要交代的事情"></textarea>
+        <textarea id="batchNote" rows="2" aria-label="备注" placeholder="备注要交代的事情"></textarea>
+        <div class="batch-actions">
+          <button id="checkHomework" class="secondary-button" type="button">作业核对</button>
+          <button id="copyBatch" class="secondary-button" type="button">复制名单与备注</button>
+          <button id="openSavedBatches" class="secondary-button" type="button">待办</button>
+          <button id="saveBatch" class="primary-button" type="button">保存名单</button>
+        </div>
+        <div id="batchFeedback" class="batch-feedback" role="status"></div>
+        <div id="batchSearchResults"></div>
         <div id="pickedList" class="picked-list"></div>
-        <div class="batch-actions"><button id="checkHomework" class="secondary-button" type="button">作业核对</button><button id="copyBatch" class="primary-button" type="button">复制名单与备注</button></div>
       </section>
+      <nav class="mode-switch" aria-label="功能模式">
+        <button class="mode active" data-mode="find" type="button" aria-current="true"><span>找人</span></button>
+        <button class="mode" data-mode="seating" type="button"><span>座位</span></button>
+        <button class="mode" data-mode="duty" type="button"><span>值日</span></button>
+        <button class="mode" data-mode="dorm" type="button"><span>宿舍</span></button>
+        <button class="mode" data-mode="where" type="button"><span>去向</span></button>
+        <button class="mode" data-mode="batch" type="button"><span>点人</span><b id="batchCount" class="count">0</b></button>
+      </nav>
     </div>
   </main>
 
   <dialog id="homeworkDialog" class="homework-dialog" aria-labelledby="homeworkTitle">
     <form method="dialog">
       <div class="dialog-head"><h2 id="homeworkTitle">作业核对</h2><button value="cancel" aria-label="关闭作业核对">×</button></div>
-      <p class="homework-hint">已选人员视为已交；仅核对当前在班学生。不在班人员单独列出。</p>
-      <p id="homeworkSummary"></p>
-      <section><h3 id="homeworkMissingTitle">未交作业</h3><div id="homeworkMissing" class="homework-names"></div></section>
-      <section><h3 id="homeworkAwayTitle">不在班，未计入未交</h3><div id="homeworkAway" class="homework-names"></div></section>
-      <button class="primary-button full-button" value="done">知道了</button>
+      <div class="dialog-scroll">
+        <p class="homework-hint">已选人员视为已交；仅核对当前在班学生。不在班人员单独列出。</p>
+        <p id="homeworkSummary"></p>
+        <button id="copyHomeworkMissing" class="secondary-button" type="button">复制未交名单</button>
+        <p id="homeworkCopyStatus" role="status"></p>
+        <section><h3 id="homeworkMissingTitle">未交作业</h3><div id="homeworkMissing" class="homework-names"></div></section>
+        <section><h3 id="homeworkAwayTitle">不在班，未计入未交</h3><div id="homeworkAway" class="homework-names"></div></section>
+        <button class="primary-button full-button" value="done">知道了</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="savedBatchesDialog" class="data-dialog" aria-labelledby="savedBatchesTitle">
+    <form method="dialog">
+      <div class="dialog-head"><h2 id="savedBatchesTitle">待办名单</h2><button value="cancel" aria-label="关闭待办名单">×</button></div>
+      <div class="dialog-scroll">
+        <div id="savedBatches" class="saved-batches"></div>
+      </div>
     </form>
   </dialog>
 
   <dialog id="dataDialog" class="data-dialog">
     <form method="dialog">
       <div class="dialog-head"><h2>数据管理</h2><button value="cancel" aria-label="关闭">×</button></div>
-      <p id="dataStatus"></p>
-      <section class="data-block"><h3>学生头像总库</h3><p>包含全班姓名、拼音和照片。可整包导入、备份或换机。</p><div class="data-actions"><label class="secondary-button file-button">导入总库<input id="studentFile" type="file" accept=".js,text/javascript,application/javascript"></label><button id="exportStudents" class="secondary-button" type="button">导出总库</button></div></section>
-      <section class="data-block"><h3>当天值日</h3><p id="dutyDataStatus">通过值日标签中的只读连接查看</p></section>
-      <section class="data-block"><h3>宿舍成员 JS</h3><p id="dormDataStatus">尚未导入</p><div class="data-actions"><label class="secondary-button file-button">替换宿舍<input id="dormFile" type="file" accept=".js,text/javascript,application/javascript"></label><button id="exportDorm" class="secondary-button" type="button">导出当前</button></div></section>
-      <section class="data-block"><h3>座位表 JS</h3><p id="seatingDataStatus">尚未导入</p><div class="data-actions"><label class="secondary-button file-button">替换座位表<input id="seatingFile" type="file" accept=".js,text/javascript,application/javascript"></label><button id="exportSeating" class="secondary-button" type="button">导出当前</button></div></section>
-      <section class="data-block"><h3>学生管理记录</h3><p id="managementDataStatus">第一印象、违纪与贡献只保存在本机</p><div class="data-actions"><label class="secondary-button file-button">导入备份<input id="managementFile" type="file" accept=".js,text/javascript,application/javascript"></label><button id="exportManagement" class="secondary-button" type="button">导出备份</button></div></section>
-      <button id="forgetData" class="text-button danger full" type="button">清除本机全部数据</button>
-      <p class="fineprint">各数据包彼此独立。替换值日、宿舍、座位表或管理记录不会改动学生照片。</p>
+      <div class="dialog-scroll">
+        <p id="dataStatus"></p>
+        <section class="data-block"><h3>学生头像总库</h3><p>包含全班姓名、拼音和照片。可整包导入、备份或换机。</p><div class="data-actions"><label class="secondary-button file-button">导入总库<input id="studentFile" type="file" accept=".js,text/javascript,application/javascript"></label><button id="exportStudents" class="secondary-button" type="button">导出总库</button></div></section>
+        <section class="data-block"><h3>当天值日</h3><p id="dutyDataStatus">通过值日标签中的只读连接查看</p></section>
+        <section class="data-block"><h3>宿舍成员 JS</h3><p id="dormDataStatus">尚未导入</p><div class="data-actions"><label class="secondary-button file-button">替换宿舍<input id="dormFile" type="file" accept=".js,text/javascript,application/javascript"></label><button id="exportDorm" class="secondary-button" type="button">导出当前</button></div></section>
+        <section class="data-block"><h3>座位表 JS</h3><p id="seatingDataStatus">尚未导入</p><div class="data-actions"><label class="secondary-button file-button">替换座位表<input id="seatingFile" type="file" accept=".js,text/javascript,application/javascript"></label><button id="exportSeating" class="secondary-button" type="button">导出当前</button></div></section>
+        <section class="data-block"><h3>学生管理记录</h3><p id="managementDataStatus">第一印象、违纪与贡献只保存在本机</p><div class="data-actions"><label class="secondary-button file-button">导入备份<input id="managementFile" type="file" accept=".js,text/javascript,application/javascript"></label><button id="exportManagement" class="secondary-button" type="button">导出备份</button></div></section>
+        <button id="forgetData" class="text-button danger full" type="button">清除本机全部数据</button>
+        <p class="fineprint">各数据包彼此独立。替换值日、宿舍、座位表或管理记录不会改动学生照片。</p>
+      </div>
     </form>
   </dialog>
 
   <dialog id="presenceSendDialog" class="data-dialog">
     <form method="dialog">
       <div class="dialog-head"><h2>发送今日去向</h2><button value="cancel" aria-label="关闭">×</button></div>
-      <p id="presenceSummary"></p><p id="presenceMessage" role="status"></p>
-      <input id="presenceConnection" type="file" accept=".json,application/json" hidden>
-      <button type="button" id="presenceChoose" class="secondary-button">选择教师连接文件</button>
-      <button type="button" id="presenceSend" class="primary-button">发送至服务器</button>
+      <div class="dialog-scroll">
+        <p id="presenceSummary"></p><p id="presenceMessage" role="status"></p>
+        <input id="presenceConnection" type="file" accept=".json,application/json" hidden>
+        <button type="button" id="presenceChoose" class="secondary-button">选择教师连接文件</button>
+        <button type="button" id="presenceSend" class="primary-button">发送至服务器</button>
+      </div>
     </form>
   </dialog>
 
   <dialog id="presenceReadDialog" class="data-dialog">
     <form method="dialog">
       <div class="dialog-head"><h2>获取云端去向</h2><button value="cancel" aria-label="关闭">×</button></div>
-      <p id="presenceReadMessage" role="status"></p>
-      <p id="presenceReadPreview" style="white-space:pre-wrap"></p>
-      <p class="fineprint">云端只保存人数和非在班名单。应用后，名单外恢复在班；名单内保留本机已有去向，没有具体去向则标为待确认。原有每日记录保留。</p>
-      <button type="button" id="presenceReadChoose" class="secondary-button">选择教师连接文件</button>
-      <button type="button" id="presenceReadFetch" class="secondary-button">重新获取</button>
-      <button type="button" id="presenceReadApply" class="primary-button" disabled>应用到今日</button>
+      <div class="dialog-scroll">
+        <p id="presenceReadMessage" role="status"></p>
+        <p id="presenceReadPreview" style="white-space:pre-wrap"></p>
+        <p class="fineprint">云端只保存人数和非在班名单。应用后，名单外恢复在班；名单内保留本机已有去向，没有具体去向则标为待确认。原有每日记录保留。</p>
+        <button type="button" id="presenceReadChoose" class="secondary-button">选择教师连接文件</button>
+        <button type="button" id="presenceReadFetch" class="secondary-button">重新获取</button>
+        <button type="button" id="presenceReadApply" class="primary-button" disabled>应用到今日</button>
+      </div>
     </form>
   </dialog>
 
   <dialog id="historyDialog" class="history-dialog">
     <form method="dialog">
       <div class="dialog-head"><h2>每日去向回溯</h2><button value="cancel" aria-label="关闭">×</button></div>
-      <label class="field-label">选择日期<select id="historyDay"></select></label>
-      <p id="historySummary" class="history-summary"></p>
-      <div id="historyRecords" class="history-records"></div>
-      <button id="historyExport" class="primary-button full-button" type="button">导出全部记录 CSV</button>
+      <div class="dialog-scroll">
+        <label class="field-label">选择日期<select id="historyDay"></select></label>
+        <p id="historySummary" class="history-summary"></p>
+        <div id="historyRecords" class="history-records"></div>
+        <button id="historyExport" class="primary-button full-button" type="button">导出全部记录 CSV</button>
+      </div>
     </form>
   </dialog>
 
@@ -172,9 +200,9 @@
 
   <dialog id="personDialog" class="person-dialog">
     <form method="dialog" class="person-viewer">
+      <button class="viewer-close" value="cancel" aria-label="关闭">×</button>
       <div id="personHero" class="person-hero">
         <img id="personPhoto" alt="">
-        <button class="viewer-close" value="cancel" aria-label="关闭">×</button>
         <button id="personPrev" class="viewer-nav viewer-prev" type="button" aria-label="上一个学生">‹</button>
         <button id="personNext" class="viewer-nav viewer-next" type="button" aria-label="下一个学生">›</button>
         <div class="viewer-copy">
@@ -243,8 +271,8 @@
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="app.js?v=20261124-presence3" defer></script>
-  <script src="duty-readonly.js?v=20261020-calendar1" defer></script>
-  <script src="seating-readonly.js?v=20261102-seating-manual2" defer></script>
+  <script src="app.js?v=20261202-mobile" defer></script>
+  <script src="duty-readonly.js?v=20261202-mobile" defer></script>
+  <script src="seating-readonly.js?v=20261202-mobile" defer></script>
 </body>
 </html>

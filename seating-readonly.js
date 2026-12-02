@@ -3,7 +3,7 @@
  const cloud=window.DutyCloud,key='find-person-seating-cloud-cache-v1';
  let busy=false,generation=0,cache=null,lastSync='',activeController=null;
  const tools=document.querySelector('.seating-tools'),status=document.createElement('p');
- status.id='seatingCloudStatus';status.className='swipe-tip';document.getElementById('seatingBoard').before(status);
+ status.id='seatingCloudStatus';status.className='swipe-tip';tools.after(status);
  const connect=document.createElement('button'),refresh=document.createElement('button');
  for(const button of [connect,refresh]){button.type='button';button.className='layout-toggle';tools.append(button);}
  connect.textContent='☁️ 连接';refresh.textContent='同步座位';connect.onclick=cloud.open;
