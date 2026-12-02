@@ -400,9 +400,30 @@ dialog p { color: var(--muted); line-height: 1.6; }
   .topbar .icon-button { position: relative; width: 44px; height: 44px; border: 0; background: transparent; font-size: 13px; letter-spacing: 1px; isolation: isolate; }
   .topbar .icon-button::before { position: absolute; z-index: -1; inset: 6px; border: 1px solid var(--line); border-radius: 50%; background: var(--white); content: ""; }
   main { padding-top: 3px; }
-  #app:not(.hidden) { padding-bottom: 34px; }
-  .mode-switch { position: fixed; inset: auto 8px calc(5px + env(safe-area-inset-bottom)); margin: 0; background: var(--paper); box-shadow: 0 4px 20px rgba(23,32,29,.14); }
-  .toast { bottom: calc(66px + env(safe-area-inset-bottom)); }
+  #app:not(.hidden) { padding-bottom: 45px; }
+  .mode-switch {
+    position: fixed;
+    inset: auto 0 0;
+    margin: 0;
+    padding: 6px max(8px, env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+    border-width: 1px 0 0;
+    border-radius: 0;
+    background: var(--paper);
+    backdrop-filter: none;
+    box-shadow: 0 -5px 20px rgba(23,32,29,.10);
+  }
+  .toast { bottom: calc(79px + env(safe-area-inset-bottom)); }
+  .search-box { grid-template-columns: 22px minmax(0,1fr) 44px; min-height: 46px; padding: 0 1px 0 12px; border-radius: 14px; }
+  .search-box > span { font-size: 22px; }
+  .search-box input { height: 44px; font-size: 16px; }
+  .search-box button { height: 44px; font-size: 21px; }
+  .gender-filters { margin-top: 6px; padding: 2px; gap: 4px; border-radius: 12px; }
+  .gender-filter { min-height: 39px; border-radius: 9px; font-size: 12px; }
+  .search-hint { margin-top: 5px; }
+  .batch-results { padding-top: 5px; }
+  .batch-results .section-heading { padding-bottom: 6px; }
+  .batch-results .section-heading h2 { font-size: 15px; }
+  .batch-results .student-rail { padding-bottom: 6px; }
   #batchView .section-heading { margin-block: 8px 5px; }
   #batchView .section-heading .eyebrow { display: none; }
 }

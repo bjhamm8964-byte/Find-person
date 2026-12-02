@@ -11,7 +11,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.svg">
-  <link rel="stylesheet" href="styles.css?v=20261202-mobile">
+  <link rel="stylesheet" href="styles.css?v=20261202-thumb">
 </head>
 <body>
   <header class="topbar">
@@ -34,7 +34,7 @@
       <section id="searchPanel" class="search-panel">
         <label class="search-box">
           <span aria-hidden="true">⌕</span>
-          <input id="searchInput" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="none" placeholder="姓名 / 拼音 / 首字母，如 wjx">
+          <input id="searchInput" type="search" aria-label="搜索学生" enterkeyhint="search" autocomplete="off" autocapitalize="none" placeholder="姓名 / 拼音 / 首字母，如 wjx">
           <button id="clearSearch" type="button" aria-label="清空搜索">×</button>
         </label>
         <div id="genderFilters" class="gender-filters" aria-label="筛选学生">
@@ -104,7 +104,6 @@
           <button id="saveBatch" class="primary-button" type="button">保存名单</button>
         </div>
         <div id="batchFeedback" class="batch-feedback" role="status"></div>
-        <div id="batchSearchResults"></div>
         <div id="pickedList" class="picked-list"></div>
       </section>
       <nav class="mode-switch" aria-label="功能模式">
@@ -271,7 +270,7 @@
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="app.js?v=20261202-mobile" defer></script>
+  <script src="app.js?v=20261202-thumb" defer></script>
   <script src="duty-readonly.js?v=20261202-mobile" defer></script>
   <script src="seating-readonly.js?v=20261202-mobile" defer></script>
 </body>

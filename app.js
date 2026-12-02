@@ -28,7 +28,7 @@ const ids = [
   "personManagement","closeManagement","managementTitle","managementSummaryView","impressionSummary","managementNote","leaveCount","contributionCount","disciplineCount","disciplineLevel","advancementLevel","latestDiscipline","toggleCadre","editImpression","addDiscipline","cadreEditor","cadreRoleButtons","cadreRoleInput","removeCadre","cancelCadre","saveCadre","impressionEditor","impressionButtons","managementNoteInput","cancelImpression","saveImpression","disciplineEditor","managementRecordKindButtons","disciplineOnlyFields","disciplineTypeButtons","disciplineSeverityButtons","recordFactLabel","disciplineFact","cancelDiscipline","saveDiscipline","toast"
 ];
 ids.push("personalTagList", "addPersonalTag");
-ids.push("saveBatch", "openSavedBatches", "savedBatchesDialog", "savedBatches", "batchFeedback", "batchSearchResults", "copyHomeworkMissing", "homeworkCopyStatus");
+ids.push("saveBatch", "openSavedBatches", "savedBatchesDialog", "savedBatches", "batchFeedback", "copyHomeworkMissing", "homeworkCopyStatus");
 ids.push("checkHomework", "homeworkDialog", "homeworkSummary", "homeworkMissingTitle", "homeworkMissing", "homeworkAwayTitle", "homeworkAway");
 const els = Object.fromEntries(ids.map((id) => [id, $(id)]));
 
@@ -604,6 +604,18 @@ function togglePick(name) {
   persistPicked(); renderStudents(); renderPicked(); toast(adding ? `已加入 ${name}` : `已移除 ${name}`);
 }
 
+function confirmBatchStudent(student) {
+  state.query = "";
+  els.searchInput.value = "";
+  if (state.picked.has(student.name)) {
+    renderStudents();
+    toast(`已在名单中：${student.name}`);
+  } else {
+    togglePick(student.name);
+  }
+  els.searchInput.blur();
+}
+
 function studentCard(student) {
   const status = statusFor(student.name); const card = document.createElement("button"); card.type = "button";
   card.className = `student-card${state.picked.has(student.name) ? " picked" : ""}${student.image ? "" : " placeholder"}`;
@@ -611,13 +623,15 @@ function studentCard(student) {
   const meta = [student.pinyin, student.origin].filter(Boolean).join(" · ");
   card.innerHTML = `<img alt="${student.name}" src="${imageFor(student)}"><span class="gender-chip">${student.gender || "学生"}</span>${status !== "在班" ? `<span class="status-chip ${statusClass(status)}">${status}</span>` : ""}<span class="pick-mark">✓</span><span class="card-copy"><span class="card-name">${student.name}</span><span class="card-pinyin">${meta}</span></span>`;
   card.addEventListener("click", () => {
-    if (state.mode === "batch" || (state.mode === "find" && state.pickMode)) return togglePick(student.name);
+    if (state.mode === "batch") return confirmBatchStudent(student);
+    if (state.pickMode) return togglePick(student.name);
     openPerson(student.name, filteredStudents().map((item) => item.name));
   }); return card;
 }
 function renderStudents() {
   if (!state.studentsPack) return; const list = filteredStudents();
   const batchSearch = state.mode === "batch";
+  els.findView.classList.toggle("batch-results", batchSearch);
   els.findView.classList.toggle("hidden", state.mode !== "find" && !(batchSearch && state.query));
   els.studentSort.classList.toggle("hidden", state.mode !== "find");
   els.pickModeToggle.classList.toggle("hidden", state.mode !== "find");
@@ -637,7 +651,7 @@ function renderStudents() {
   const genderLabel = state.genderFilter === "男" ? "男生" : state.genderFilter === "女" ? "女生" : state.genderFilter === "cadre" ? "班干" : "全班同学";
   els.resultTitle.textContent = batchSearch ? "搜索结果" : (state.query ? `搜索“${state.query}”` : genderLabel); els.resultCount.textContent = `${list.length} 人`;
   els.genderFilters.querySelectorAll("[data-gender]").forEach((button) => { const active = button.dataset.gender === state.genderFilter; button.classList.toggle("active", active); button.setAttribute("aria-pressed", String(active)); });
-  els.searchHint.textContent = batchSearch ? (state.query ? "轻点照片加入，随后自动返回已选名单" : "输入姓名或拼音添加；未搜索时只显示已选人员") : "支持姓名、全拼、首字母、生源地和少量拼写误差";
+  els.searchHint.textContent = batchSearch ? (state.query ? "点照片确认，唯一匹配可按回车" : "输入姓名或拼音添加") : "支持姓名、全拼、首字母、生源地和少量拼写误差";
   els.studentRail.replaceChildren();
   if (!list.length) { els.studentRail.append(emptyNode("没有找到，试试更短的拼音或首字母")); return; }
   list.forEach((student) => els.studentRail.append(studentCard(student)));
@@ -989,9 +1003,7 @@ function setMode(mode) {
     if (active) button.setAttribute("aria-current", "true");
     else button.removeAttribute("aria-current");
   });
-  if (mode === "batch") {
-    if (els.findView.parentElement !== els.batchSearchResults) els.batchSearchResults.append(els.findView);
-  } else if (els.findView.parentElement !== els.app) els.searchPanel.after(els.findView);
+  els.searchInput.enterKeyHint = mode === "batch" ? "done" : "search";
   els.findView.classList.toggle("hidden", mode !== "find"); els.seatingView.classList.toggle("hidden", mode !== "seating"); els.dutyView.classList.toggle("hidden", mode !== "duty"); els.dormView.classList.toggle("hidden", mode !== "dorm"); els.whereView.classList.toggle("hidden", mode !== "where"); els.batchView.classList.toggle("hidden", mode !== "batch"); els.searchPanel.classList.toggle("hidden", !["find","batch"].includes(mode));
   if (mode === "seating") renderSeating();
   if (mode === "duty") { renderDuty(); window.refreshFindDuty?.(); }
@@ -1020,6 +1032,15 @@ let toastTimer; function toast(message) { els.toast.textContent = message; els.t
 
 document.querySelectorAll(".mode").forEach((button) => button.addEventListener("click", () => setMode(button.dataset.mode)));
 els.searchInput.addEventListener("input", (e) => { state.query = e.target.value.trim(); renderStudents(); }); els.clearSearch.addEventListener("click", () => { state.query=""; els.searchInput.value=""; renderStudents(); els.searchInput.focus(); });
+els.searchInput.addEventListener("keydown", (event) => {
+  if (state.mode !== "batch" || event.key !== "Enter" || event.isComposing || event.keyCode === 229 || !state.query) return;
+  event.preventDefault();
+  const candidates = filteredStudents();
+  const exactName = candidates.find((student) => normalize(student.name) === normalize(state.query));
+  if (exactName) confirmBatchStudent(exactName);
+  else if (candidates.length === 1) confirmBatchStudent(candidates[0]);
+  else if (candidates.length > 1) els.searchHint.textContent = "找到多名学生，请点照片确认";
+});
 els.genderFilters.addEventListener("click", (event) => { const button = event.target.closest("[data-gender]"); if (!button) return; state.genderFilter = button.dataset.gender; renderStudents(); });
 els.layoutToggle.addEventListener("click", () => { state.findLayout = state.findLayout === "grid" ? "cards" : "grid"; localStorage.setItem("find-person-layout",state.findLayout); renderStudents(); });
 els.pickModeToggle.addEventListener("click", () => { if (state.pickMode) { state.pickMode = false; setMode("batch"); return; } state.pickMode = true; renderStudents(); toast("点人物卡任意位置连续选人"); });
