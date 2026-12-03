@@ -609,7 +609,9 @@ async function saveDiscipline() {
 }
 function managementExportPayload() { return { version: 5, updatedAt: new Date().toISOString(), profiles: state.management, dutyOps: state.dutyOps }; }
 
-function persistPicked() { localStorage.setItem("find-person-picked", JSON.stringify([...state.picked])); els.batchCount.textContent = state.picked.size ? String(state.picked.size) : ""; }
+function persistPicked() {
+  localStorage.setItem("find-person-picked", JSON.stringify([...state.picked]));
+}
 function togglePick(name) {
   const adding = !state.picked.has(name); adding ? state.picked.add(name) : state.picked.delete(name);
   if (state.mode === "batch" && adding) { state.query = ""; els.searchInput.value = ""; }
@@ -881,9 +883,12 @@ async function updateSavedBatches(change) {
 }
 
 function updateBatchCount(entries) {
-  if (entries.length) els.openSavedBatches.dataset.count = entries.length;
+  const count = entries.length;
+  els.batchCount.textContent = count ? String(count) : "";
+  els.batchCount.parentElement.setAttribute("aria-label", count ? `点人，${count} 条待办` : "点人");
+  if (count) els.openSavedBatches.dataset.count = String(count);
   else delete els.openSavedBatches.dataset.count;
-  els.openSavedBatches.setAttribute("aria-label", `待办名单（${entries.length}条）`);
+  els.openSavedBatches.setAttribute("aria-label", `待办名单（${count} 条）`);
 }
 
 function renderSavedBatches(entries) {

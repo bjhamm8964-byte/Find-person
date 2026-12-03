@@ -11,7 +11,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.svg">
-  <link rel="stylesheet" href="styles.css?v=20261203-no-zoom">
+  <link rel="stylesheet" href="styles.css?v=20261203-todo-badge">
 <style data-touch-zoom-lock>
   :where(html, body) { touch-action: pan-x pan-y; }
   :where(body *) { touch-action: manipulation; }
@@ -126,7 +126,7 @@
         <button class="mode" data-mode="duty" type="button"><span>值日</span></button>
         <button class="mode" data-mode="dorm" type="button"><span>宿舍</span></button>
         <button class="mode" data-mode="where" type="button"><span>去向</span></button>
-        <button class="mode" data-mode="batch" type="button"><span>点人</span><b id="batchCount" class="count">0</b></button>
+        <button class="mode" data-mode="batch" type="button"><span>点人</span><b id="batchCount" class="count" aria-hidden="true"></b></button>
       </nav>
     </div>
   </main>
@@ -289,7 +289,7 @@
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="app.js?v=20261203-status" defer></script>
+  <script src="app.js?v=20261203-todo-badge" defer></script>
   <script src="duty-readonly.js?v=20261202-mobile" defer></script>
   <script src="seating-readonly.js?v=20261202-mobile" defer></script>
 </body>
