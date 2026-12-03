@@ -11,7 +11,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.svg">
-  <link rel="stylesheet" href="styles.css?v=20261202-thumb">
+  <link rel="stylesheet" href="styles.css?v=20261203-status">
 </head>
 <body>
   <header class="topbar">
@@ -260,17 +260,22 @@
       </div>
       <section id="personEditor" class="person-editor hidden" aria-label="编辑学生状态">
         <div class="editor-head"><h3>更新状态</h3><button id="closePersonEditor" type="button" aria-label="收起编辑面板">×</button></div>
-        <div class="field-label"><span>今日去向 · 点选立即生效（回校请点“在班”）</span><div id="personStatusButtons" class="status-picker"></div><input id="personStatus" type="hidden"></div>
-        <label id="leaveUntilWrap" class="field-label hidden">请假至（可不填；不填则持续到手动改为回校）<input id="leaveUntil" type="date"></label>
-        <label class="field-label">备注<input id="personNote" type="text" placeholder="可不填"></label>
-        <label class="secondary-button file-button full-button">拍照或更换头像<input id="personPhotoFile" type="file" accept="image/*" capture="environment"></label>
-        <button id="savePerson" class="primary-button full-button" type="button">保存</button>
+        <div class="editor-fields">
+          <div class="field-label"><span>今日去向 · 点选立即生效（回校请点“在班”）</span><div id="personStatusButtons" class="status-picker"></div><input id="personStatus" type="hidden"></div>
+          <label id="leaveUntilWrap" class="field-label hidden">请假至（可不填；不填则持续到手动改为回校）<input id="leaveUntil" type="date"></label>
+          <label class="field-label">备注<input id="personNote" type="text" placeholder="可不填"></label>
+          <label class="secondary-button file-button full-button">拍照或更换头像<input id="personPhotoFile" type="file" accept="image/*" capture="environment"></label>
+        </div>
+        <div class="editor-footer">
+          <p id="personSaveStatus" role="status"></p>
+          <button id="savePerson" class="primary-button full-button" type="button">保存</button>
+        </div>
       </section>
     </form>
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="app.js?v=20261202-thumb" defer></script>
+  <script src="app.js?v=20261203-status" defer></script>
   <script src="duty-readonly.js?v=20261202-mobile" defer></script>
   <script src="seating-readonly.js?v=20261202-mobile" defer></script>
 </body>

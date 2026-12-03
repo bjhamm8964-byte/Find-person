@@ -385,8 +385,13 @@ dialog p { color: var(--muted); line-height: 1.6; }
 .compact-field { display: grid; gap: 7px; margin-top: 14px; color: rgba(255,255,255,.68); font-size: 12px; font-weight: 700; }
 .compact-field input { width: 100%; min-height: 48px; padding: 0 13px; border: 1px solid rgba(255,255,255,.22); border-radius: 14px; color: #fff; background: rgba(255,255,255,.11); font-size: 13px; outline: 0; }
 .compact-field input::placeholder { color: rgba(255,255,255,.45); }
-.person-editor { position: absolute; z-index: 5; right: 0; bottom: 0; left: 0; max-height: min(76dvh, 650px); padding: 18px 20px calc(20px + env(safe-area-inset-bottom)); overflow-y: auto; border-radius: 26px 26px 0 0; color: var(--ink); background: var(--white); box-shadow: 0 -24px 70px rgba(0,0,0,.38); }
-.editor-head { position: sticky; z-index: 1; top: 18px; display: flex; align-items: center; justify-content: space-between; background: var(--white); }
+.person-editor { position: absolute; z-index: 5; right: 0; bottom: 0; left: 0; display: flex; flex-direction: column; max-height: min(76dvh, 650px); overflow: hidden; border-radius: 26px 26px 0 0; color: var(--ink); background: var(--white); box-shadow: 0 -24px 70px rgba(0,0,0,.38); }
+.editor-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 20px 0; }
+.editor-fields { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 20px 12px; }
+.editor-footer { flex: none; padding: 8px 20px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+.editor-footer .full-button { margin: 0; }
+#personSaveStatus { margin: 0 0 6px; color: var(--danger); font-size: 13px; }
+#personSaveStatus:empty { display: none; }
 .editor-head h3 { margin: 0; font-size: 19px; }
 .editor-head button { width: 44px; height: 44px; border: 0; background: transparent; font-size: 27px; }
 .toast { position: fixed; z-index: 50; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); max-width: calc(100vw - 40px); padding: 11px 16px; border-radius: 14px; color: #fff; background: rgba(18,29,24,.92); box-shadow: var(--shadow); opacity: 0; pointer-events: none; transform: translate(-50%, 15px); transition: .2s ease; }

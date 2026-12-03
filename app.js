@@ -5,6 +5,7 @@ function localDateKey(date = new Date()) {
 }
 let TODAY = localDateKey();
 const STATUS_ORDER = ["在班", "请假", "宿舍", "医务室", "办公室", "校内活动", "离校", "未知", "待确认"];
+const WHERE_STATUS_ORDER = [...STATUS_ORDER.slice(1), STATUS_ORDER[0]];
 const IMPRESSION_OPTIONS = ["主动执行","提醒后完成","需反复确认","直接交代有效","宜单独交代","当众提醒易抵触","状态稳定","容易分心","情绪波动","劳动积极","组织能力","同伴影响明显"];
 const DISCIPLINE_TYPES = ["课堂","作业","宿舍","卫生","安全","其他"];
 const DISCIPLINE_LEVELS = ["轻微","一般","严重"];
@@ -24,7 +25,7 @@ const ids = [
   "setup","app","studentSetupFile","seatingSetupPrintFile","dataButton","dataDialog","dataStatus","dutyDataStatus","dormDataStatus","seatingDataStatus","managementDataStatus","studentFile","dormFile","seatingFile","managementFile","exportStudents","exportDorm","exportSeating","exportManagement","forgetData",
   "searchPanel","searchInput","clearSearch","searchHint","genderFilters","findView","seatingView","dutyView","dormView","whereView","batchView","studentRail","resultTitle","resultCount","studentSort","pickModeToggle","layoutToggle","browseTip","batchCount","seatingDate","seatingCount","seatingBoard","seatingNotice","seatingEditToggle","seatingExportQuick","seatingPrintFile","seatingPrintButton","seatingPerspectiveToggle","seatingPrintTitle","seatingPrintMeta","seatingPrintInstruction",
   "dateLabel","dutyTitle","dutyWeekNotice","dutyList","dormTitle","dormCount","dormList","whereDate","whereSummary","whereGroups","copyWhereSummary","resetWhere","autoArchive","archiveStatus","saveToday","openHistory","exportTodayDuty","exportHistory","historyDialog","historyDay","historySummary","historyRecords","historyExport",
-  "pickedList","batchNote","copyBatch","clearBatch","personDialog","personHero","personName","personPhoto","personPinyin","personRole","personDorm","personPrev","personNext","personPick","togglePersonEditor","personEditor","closePersonEditor","personStatus","personStatusButtons","leaveUntilWrap","leaveUntil","personNote","personPhotoFile","savePerson",
+  "pickedList","batchNote","copyBatch","clearBatch","personDialog","personHero","personName","personPhoto","personPinyin","personRole","personDorm","personPrev","personNext","personPick","togglePersonEditor","personEditor","closePersonEditor","personStatus","personStatusButtons","leaveUntilWrap","leaveUntil","personNote","personPhotoFile","savePerson","personSaveStatus",
   "personManagement","closeManagement","managementTitle","managementSummaryView","impressionSummary","managementNote","leaveCount","contributionCount","disciplineCount","disciplineLevel","advancementLevel","latestDiscipline","toggleCadre","editImpression","addDiscipline","cadreEditor","cadreRoleButtons","cadreRoleInput","removeCadre","cancelCadre","saveCadre","impressionEditor","impressionButtons","managementNoteInput","cancelImpression","saveImpression","disciplineEditor","managementRecordKindButtons","disciplineOnlyFields","disciplineTypeButtons","disciplineSeverityButtons","recordFactLabel","disciplineFact","cancelDiscipline","saveDiscipline","toast"
 ];
 ids.push("personalTagList", "addPersonalTag");
@@ -42,18 +43,28 @@ function openDB() {
 }
 async function dbGet(key) {
   const db = await openDB();
-  return new Promise((resolve, reject) => {
-    const req = db.transaction(STORE_NAME).objectStore(STORE_NAME).get(key);
-    req.onsuccess = () => resolve(req.result ?? null); req.onerror = () => reject(req.error);
-  });
+  try {
+    return await new Promise((resolve, reject) => {
+      const req = db.transaction(STORE_NAME).objectStore(STORE_NAME).get(key);
+      req.onsuccess = () => resolve(req.result ?? null); req.onerror = () => reject(req.error);
+    });
+  } finally { db.close(); }
 }
 async function dbSet(key, value) {
-  if (value === undefined) return;
+  if (value !== undefined) await dbSetMany([[key, value]]);
+}
+async function dbSetMany(entries) {
   const db = await openDB();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, "readwrite"); tx.objectStore(STORE_NAME).put(value, key);
-    tx.oncomplete = resolve; tx.onerror = () => reject(tx.error);
-  });
+  try {
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, "readwrite");
+      tx.oncomplete = resolve;
+      tx.onabort = () => reject(tx.error || new Error("本机保存已中止"));
+      const store = tx.objectStore(STORE_NAME);
+      try { for (const [key, value] of entries) store.put(value, key); }
+      catch (error) { tx.abort(); reject(error); }
+    });
+  } finally { db.close(); }
 }
 async function clearDB() {
   const db = await openDB();
@@ -244,11 +255,8 @@ async function persistCurrentState() {
     dbSet("leaves", state.leaves),
   ]);
 }
-async function saveDailySnapshot(source = "自动留存", announce = false) {
-  if (!state.studentsPack) return;
-  const records = currentRecords();
-  const existing = state.history[TODAY] || {};
-  state.history[TODAY] = {
+function dailySnapshot(records, existing, source) {
+  return {
     date: TODAY,
     savedAt: new Date().toISOString(),
     source,
@@ -257,6 +265,10 @@ async function saveDailySnapshot(source = "自动留存", announce = false) {
     records,
     events: Array.isArray(existing.events) ? existing.events : [],
   };
+}
+async function saveDailySnapshot(source = "自动留存", announce = false) {
+  if (!state.studentsPack) return;
+  state.history[TODAY] = dailySnapshot(currentRecords(), state.history[TODAY] || {}, source);
   await dbSet("attendance-history-v1", state.history);
   renderArchiveStatus();
   if (els.historyDialog.open) renderHistoryDialog(TODAY);
@@ -801,7 +813,7 @@ function renderDorm() {
 function renderWhere() {
   const groups = Object.fromEntries(STATUS_ORDER.map((s) => [s, []])); activeStudents().forEach((student) => groups[statusFor(student.name)].push(student));
   els.whereDate.textContent = `${new Date().getMonth()+1}月${new Date().getDate()}日`; els.whereSummary.replaceChildren(); els.whereGroups.replaceChildren();
-  STATUS_ORDER.filter((status) => groups[status].length).forEach((status) => {
+  WHERE_STATUS_ORDER.filter((status) => groups[status].length).forEach((status) => {
     const card = document.createElement("button"); card.type = "button"; card.className = `where-card ${statusClass(status)}`; card.innerHTML = `<strong>${groups[status].length}</strong><span>${status}</span>`;
     card.addEventListener("click", () => document.getElementById(`where-${status}`)?.scrollIntoView({behavior:"smooth"})); els.whereSummary.append(card);
     const section = document.createElement("section"); section.className = "where-group"; section.id = `where-${status}`;
@@ -928,13 +940,14 @@ function renderSavedBatches(entries) {
 }
 
 function showViewerPerson(index) {
-  if (!state.viewerNames.length) return;
+  if (personSaving || !state.viewerNames.length) return;
   state.viewerIndex = Math.max(0, Math.min(index, state.viewerNames.length - 1));
   const name = state.viewerNames[state.viewerIndex]; const student = studentByName(name); if (!student) return;
   state.currentPerson = name; state.pendingPhoto = null;
   els.personManagement.classList.add("hidden"); setManagementView("summary");
   const dorm = dormFor(name); const status = statusFor(name); els.personName.textContent = name; els.personPhoto.src = imageFor(student); els.personPhoto.alt = name; els.personPinyin.textContent = student.pinyin || ""; showViewerRole(name); els.personDorm.textContent = `${status}${student.origin ? ` · ${student.origin}` : ""}${dorm ? ` · ${dorm.room.room}${dorm.member.bed ? ` · ${dorm.member.bed}` : ""}` : " · 未登记宿舍"}`;
-  els.personStatus.value = status === "待确认" ? "请假" : status; els.leaveUntil.value = state.leaves[name]?.until || ""; els.personNote.value = noteFor(name); renderStatusPicker(); toggleLeaveField();
+  els.personSaveStatus.textContent = "";
+  els.personStatus.value = status; els.leaveUntil.value = state.leaves[name]?.until || ""; els.personNote.value = noteFor(name); renderStatusPicker(); toggleLeaveField();
   els.personPrev.disabled = state.viewerIndex === 0; els.personNext.disabled = state.viewerIndex === state.viewerNames.length - 1;
   els.personPick.textContent = state.picked.has(name) ? "已加入点人" : "加入点人"; els.personPick.classList.toggle("picked", state.picked.has(name));
 }
@@ -962,27 +975,72 @@ function renderStatusPicker() {
 function compressPhoto(file) {
   return new Promise((resolve, reject) => { const reader = new FileReader(); reader.onerror = reject; reader.onload = () => { const img = new Image(); img.onerror = reject; img.onload = () => { const scale = Math.min(1, 720 / Math.max(img.width,img.height)); const canvas = document.createElement("canvas"); canvas.width = Math.round(img.width*scale); canvas.height = Math.round(img.height*scale); canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height); resolve(canvas.toDataURL("image/jpeg",.76)); }; img.src = reader.result; }; reader.readAsDataURL(file); });
 }
+let personSaving = false;
 async function persistPerson(closeAfter = true, quiet = false) {
-  const name = state.currentPerson; if (!name) return; const status = els.personStatus.value; const note = els.personNote.value.trim();
-  const oldStatus = statusFor(name); const oldNote = noteFor(name); const oldUntil = state.leaves[name]?.until || "";
-  if (status === "请假") { state.leaves[name] = { until: els.leaveUntil.value || "", note }; delete state.whereabouts[name]; }
-  else { delete state.leaves[name]; if (status === "在班" && !note) delete state.whereabouts[name]; else state.whereabouts[name] = { status, note }; }
-  if (state.pendingPhoto) { studentByName(name).image = state.pendingPhoto; await dbSet("students", state.studentsPack); }
-  const newUntil = status === "请假" ? (els.leaveUntil.value || "") : "";
-  if (oldStatus !== status || oldNote !== note || oldUntil !== newUntil) {
-    const entry = state.history[TODAY] || { date: TODAY, events: [] };
-    entry.events = Array.isArray(entry.events) ? entry.events : [];
-    entry.events.push({ at: new Date().toISOString(), name, from: oldStatus, to: status, note, leaveUntil: newUntil });
-    state.history[TODAY] = entry;
+  const name = state.currentPerson;
+  if (!name || personSaving) return;
+  personSaving = true;
+  const fields = els.personEditor.querySelector(".editor-fields");
+  fields.inert = true;
+  els.savePerson.disabled = true;
+  els.savePerson.textContent = "保存中…";
+  els.personSaveStatus.textContent = "";
+  try {
+    await handleDayChange();
+    const selectedStatus = els.personStatus.value;
+    const note = els.personNote.value.trim();
+    const oldStatus = statusFor(name), oldNote = noteFor(name);
+    const oldUntil = state.leaves[name]?.until || "";
+    const leaveUntil = selectedStatus === "请假" ? els.leaveUntil.value : selectedStatus === "待确认" ? oldUntil : "";
+    const status = selectedStatus === "请假" && leaveUntil && leaveUntil < TODAY ? "待确认" : selectedStatus;
+    const whereabouts = { ...state.whereabouts }, leaves = { ...state.leaves };
+    if (selectedStatus === "请假" || (selectedStatus === "待确认" && leaves[name])) {
+      leaves[name] = { until: leaveUntil, note };
+      delete whereabouts[name];
+    } else {
+      delete leaves[name];
+      if (status === "在班" && !note) delete whereabouts[name];
+      else whereabouts[name] = { status, note };
+    }
+
+    const entries = [["where:current", whereabouts], [`where:${TODAY}`, whereabouts], ["leaves", leaves]];
+    const changed = oldStatus !== status || oldNote !== note || oldUntil !== leaveUntil;
+    const history = { ...state.history };
+    if (changed || state.autoArchive) {
+      const existing = history[TODAY] || { date: TODAY };
+      const events = [...(Array.isArray(existing.events) ? existing.events : [])];
+      if (changed) events.push({ at: new Date().toISOString(), name, from: oldStatus, to: status, note, leaveUntil });
+      const entry = { ...existing, events };
+      const records = currentRecords().map((record) => record.name === name ? { name, status, note, leaveUntil } : record);
+      history[TODAY] = state.autoArchive ? dailySnapshot(records, entry, "状态变化") : entry;
+      entries.push(["attendance-history-v1", history]);
+    }
+
+    let studentsPack = state.studentsPack;
+    if (state.pendingPhoto) {
+      studentsPack = { ...studentsPack, students: students().map((student) =>
+        student.name === name ? { ...student, image: state.pendingPhoto } : student
+      ) };
+      entries.push(["students", studentsPack]);
+    }
+    await dbSetMany(entries);
+    Object.assign(state, { whereabouts, leaves, history, studentsPack, pendingPhoto: null });
+  } catch (error) {
+    console.error("保存学生状态失败", error);
+    els.personSaveStatus.textContent = "保存失败，内容仍在，请重试。";
+    return;
+  } finally {
+    personSaving = false;
+    fields.inert = false;
+    els.savePerson.disabled = false;
+    els.savePerson.textContent = "保存";
   }
-  await persistCurrentState();
-  if (state.autoArchive) await saveDailySnapshot("状态变化");
-  else if (oldStatus !== status || oldNote !== note || oldUntil !== newUntil) await dbSet("attendance-history-v1", state.history);
-  state.pendingPhoto = null;
+
   if (closeAfter) els.personDialog.close();
   renderAll();
   if (!closeAfter) {
-    const dorm = dormFor(name), student = studentByName(name); els.personDorm.textContent = `${statusFor(name)}${student?.origin ? ` · ${student.origin}` : ""}${dorm ? ` · ${dorm.room.room}${dorm.member.bed ? ` · ${dorm.member.bed}` : ""}` : " · 未登记宿舍"}`;
+    const dorm = dormFor(name), student = studentByName(name);
+    els.personDorm.textContent = `${statusFor(name)}${student?.origin ? ` · ${student.origin}` : ""}${dorm ? ` · ${dorm.room.room}${dorm.member.bed ? ` · ${dorm.member.bed}` : ""}` : " · 未登记宿舍"}`;
   }
   if (!quiet) toast(`已更新 ${name}`);
 }
@@ -1108,6 +1166,8 @@ let viewerTouchX = null; let viewerLastSwipe = 0;
 els.personHero.addEventListener("touchstart", (event) => { viewerTouchX = event.touches.length === 1 ? event.touches[0].clientX : null; }, { passive: true });
 els.personHero.addEventListener("touchend", (event) => { if (viewerTouchX === null || event.changedTouches.length !== 1) return; const delta = event.changedTouches[0].clientX - viewerTouchX; viewerTouchX = null; if (Math.abs(delta) < 55) return; viewerLastSwipe = Date.now(); els.personEditor.classList.add("hidden"); els.personManagement.classList.add("hidden"); showViewerPerson(state.viewerIndex + (delta < 0 ? 1 : -1)); }, { passive: true });
 els.personHero.addEventListener("click", (event) => { if (Date.now() - viewerLastSwipe < 350 || event.target.closest("button")) return; if (event.target !== els.personPhoto && event.target !== els.personHero) return; els.personManagement.classList.contains("hidden") ? openManagementSummary() : els.personManagement.classList.add("hidden"); });
+els.personDialog.addEventListener("cancel", (event) => { if (personSaving) event.preventDefault(); });
+els.personDialog.querySelector("form").addEventListener("submit", (event) => { if (personSaving) event.preventDefault(); });
 els.personDialog.addEventListener("keydown", (event) => { if (event.key === "ArrowLeft") showViewerPerson(state.viewerIndex - 1); if (event.key === "ArrowRight") showViewerPerson(state.viewerIndex + 1); });
 els.resetWhere.addEventListener("click", async () => {
   if (!window.confirm("将所有非请假的去向恢复为“在班”？请假标记会保留。")) return;
@@ -1143,7 +1203,7 @@ function scheduleDayRollover() {
 }
 document.addEventListener("visibilitychange", async () => {
   if (document.visibilityState === "visible") await handleDayChange();
-  else if (state.autoArchive && state.studentsPack) await saveDailySnapshot("离开应用自动留存");
+  else if (!personSaving && state.autoArchive && state.studentsPack) await saveDailySnapshot("离开应用自动留存");
 });
 
 window.findPersonReady=(async () => {
