@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
   <meta name="theme-color" content="#f5f1e8">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -11,7 +11,21 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.svg">
-  <link rel="stylesheet" href="styles.css?v=20261203-status">
+  <link rel="stylesheet" href="styles.css?v=20261203-no-zoom">
+<style data-touch-zoom-lock>
+  :where(html, body) { touch-action: pan-x pan-y; }
+  :where(body *) { touch-action: manipulation; }
+</style>
+<script data-touch-zoom-lock>
+(() => {
+  const options = { capture: true, passive: false };
+  // Safari can ignore the viewport limits. Cancel pinch without intercepting single taps or swipes.
+  const cancelZoom = (event) => { if (event.cancelable) event.preventDefault(); };
+  const cancelPinch = (event) => { if (event.touches.length > 1) cancelZoom(event); };
+  for (const type of ["gesturestart", "gesturechange"]) document.addEventListener(type, cancelZoom, options);
+  for (const type of ["touchstart", "touchmove"]) document.addEventListener(type, cancelPinch, options);
+})();
+</script>
 </head>
 <body>
   <header class="topbar">
