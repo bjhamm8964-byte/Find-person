@@ -180,8 +180,11 @@ function editDistance(a, b) {
   for (let i = 1; i <= a.length; i += 1) { let prev = row[0]; row[0] = i; for (let j = 1; j <= b.length; j += 1) { const old = row[j]; row[j] = Math.min(row[j] + 1, row[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = old; } }
   return row[b.length];
 }
-function scoreStudent(student, rawQuery) {
-  const q = normalize(rawQuery); if (!q) return 1;
+function searchTerms(query) {
+  return [...new Set(query.split(/\s+/).map(normalize).filter(Boolean))];
+}
+function scoreStudent(student, q) {
+  if (!q) return 1;
   const fields = [student.name, student.pinyin, student.initials, student.origin, student.hometown, student.household, ...(student.aliases || [])].map(normalize);
   if (fields.some((f) => f === q)) return 100;
   if (fields.some((f) => f.startsWith(q))) return 80;
@@ -192,9 +195,19 @@ function scoreStudent(student, rawQuery) {
 }
 function filteredStudents() {
   const candidates = activeStudents().filter((student) => state.genderFilter === "all" || (state.genderFilter === "cadre" ? profileFor(student.name).isCadre : student.gender === state.genderFilter));
-  const ranked = candidates.map((student, index) => ({ student, index, score: scoreStudent(student, state.query) })).sort((a,b) => b.score - a.score || a.index - b.index);
-  const confident = ranked.filter((item) => item.score >= 45);
-  const visible = confident.length ? confident : ranked.filter((item) => item.score > 0);
+  const terms = searchTerms(state.query);
+  const bestMatches = new Map();
+  for (const term of terms.length ? terms : [""]) {
+    const matches = candidates.map((student, index) => ({ student, index, score: scoreStudent(student, term) }));
+    const minimum = matches.some(({ score }) => score >= 45) ? 45 : 1;
+    for (const match of matches) {
+      const previous = bestMatches.get(match.student);
+      if (match.score >= minimum && (!previous || match.score > previous.score)) {
+        bestMatches.set(match.student, match);
+      }
+    }
+  }
+  const visible = [...bestMatches.values()].sort((a,b) => b.score - a.score || a.index - b.index);
   if (state.studentSort === "default") return visible.map((item) => item.student);
   const [metric, direction] = state.studentSort.split("-"); const factor = direction === "asc" ? 1 : -1;
   const countFor = (name) => metric === "leave" ? whereaboutsCounts(name).leave : metric === "discipline" ? profileFor(name).discipline.length : profileFor(name).contributions.length;
@@ -614,13 +627,14 @@ function persistPicked() {
 }
 function togglePick(name) {
   const adding = !state.picked.has(name); adding ? state.picked.add(name) : state.picked.delete(name);
-  if (state.mode === "batch" && adding) { state.query = ""; els.searchInput.value = ""; }
   persistPicked(); renderStudents(); renderPicked(); toast(adding ? `已加入 ${name}` : `已移除 ${name}`);
 }
 
 function confirmBatchStudent(student) {
-  state.query = "";
-  els.searchInput.value = "";
+  if (searchTerms(state.query).length < 2) {
+    state.query = "";
+    els.searchInput.value = "";
+  }
   if (state.picked.has(student.name)) {
     renderStudents();
     toast(`已在名单中：${student.name}`);
@@ -1099,7 +1113,8 @@ els.searchInput.addEventListener("keydown", (event) => {
   if (state.mode !== "batch" || event.key !== "Enter" || event.isComposing || event.keyCode === 229 || !state.query) return;
   event.preventDefault();
   const candidates = filteredStudents();
-  const exactName = candidates.find((student) => normalize(student.name) === normalize(state.query));
+  const terms = searchTerms(state.query);
+  const exactName = terms.length === 1 && candidates.find((student) => normalize(student.name) === terms[0]);
   if (exactName) confirmBatchStudent(exactName);
   else if (candidates.length === 1) confirmBatchStudent(candidates[0]);
   else if (candidates.length > 1) els.searchHint.textContent = "找到多名学生，请点照片确认";
