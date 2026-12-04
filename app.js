@@ -665,7 +665,7 @@ function renderStudents() {
   const genderLabel = state.genderFilter === "男" ? "男生" : state.genderFilter === "女" ? "女生" : state.genderFilter === "cadre" ? "班干" : "全班同学";
   els.resultTitle.textContent = batchSearch ? "搜索结果" : (state.query ? `搜索“${state.query}”` : genderLabel); els.resultCount.textContent = `${list.length} 人`;
   els.genderFilters.querySelectorAll("[data-gender]").forEach((button) => { const active = button.dataset.gender === state.genderFilter; button.classList.toggle("active", active); button.setAttribute("aria-pressed", String(active)); });
-  els.searchHint.textContent = batchSearch ? (state.query ? "点照片确认，唯一匹配可按回车" : "输入姓名或拼音添加") : "支持姓名、全拼、首字母、生源地和少量拼写误差";
+  els.searchHint.textContent = batchSearch && state.query ? "点照片确认，唯一匹配可按回车" : "";
   els.studentRail.replaceChildren();
   if (!list.length) { els.studentRail.append(emptyNode("没有找到，试试更短的拼音或首字母")); return; }
   list.forEach((student) => els.studentRail.append(studentCard(student)));

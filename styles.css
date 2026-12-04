@@ -9,6 +9,7 @@
   --amber: #f2b84b;
   --white: #fffdf8;
   --danger: #a23b32;
+  --badge-red: #c52232;
   --shadow: 0 16px 40px rgba(42, 49, 43, .12);
 }
 
@@ -55,7 +56,7 @@ main { max-width: 920px; margin: 0 auto; padding: 12px 0 calc(36px + env(safe-ar
 .mode-switch { z-index: 20; display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; margin: 4px 8px 16px; padding: 4px; border: 1px solid var(--line); border-radius: 17px; background: rgba(245,241,232,.88); backdrop-filter: blur(18px); }
 .mode { position: relative; min-height: 44px; padding: 0 4px; border: 0; border-radius: 13px; background: transparent; color: var(--muted); font-size: 13px; font-weight: 720; }
 .mode.active { color: #fff; background: var(--green); box-shadow: 0 5px 14px rgba(31,91,70,.22); }
-.count { position: absolute; top: 1px; right: 1px; display: inline-grid; place-items: center; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 10px; color: var(--green); background: #fff; font-size: 10px; }
+.count { position: absolute; top: 1px; right: 1px; display: inline-grid; place-items: center; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 10px; color: #fff; background: var(--badge-red); font-size: 10px; }
 .count:empty { display: none; }
 
 .search-panel { padding: 0 20px 4px; }
@@ -67,7 +68,9 @@ main { max-width: 920px; margin: 0 auto; padding: 12px 0 calc(36px + env(safe-ar
 .gender-filter { min-height: 38px; border: 0; border-radius: 11px; color: var(--muted); background: transparent; font-size: 13px; font-weight: 760; }
 .gender-filter.active { color: #fff; background: var(--green); box-shadow: 0 4px 12px rgba(31,91,70,.18); }
 .search-hint { margin: 8px 4px 0; color: var(--muted); font-size: 12px; }
+.search-hint:empty { display: none; }
 .view { padding-top: 15px; }
+#findView, #batchView { padding-top: 6px; }
 .section-heading, .duty-head { display: flex; align-items: flex-end; justify-content: space-between; padding: 0 20px 13px; }
 .section-heading > span { color: var(--muted); font-size: 13px; }
 .result-tools { display: flex; align-items: center; justify-content: flex-end; gap: 7px; color: var(--muted); font-size: 13px; flex-wrap: wrap; }
@@ -238,7 +241,7 @@ textarea:focus, .search-box:focus-within { border-color: rgba(31,91,70,.55); box
   padding: 0 4px;
   border-radius: 10px;
   color: #fff;
-  background: var(--green);
+  background: var(--badge-red);
   font-size: 10px;
   font-variant-numeric: tabular-nums;
   content: attr(data-count);
@@ -442,11 +445,10 @@ dialog p { color: var(--muted); line-height: 1.6; }
   .gender-filters { margin-top: 6px; padding: 2px; gap: 4px; border-radius: 12px; }
   .gender-filter { min-height: 39px; border-radius: 9px; font-size: 12px; }
   .search-hint { margin-top: 5px; }
-  .batch-results { padding-top: 5px; }
   .batch-results .section-heading { padding-bottom: 6px; }
   .batch-results .section-heading h2 { font-size: 15px; }
   .batch-results .student-rail { padding-bottom: 6px; }
-  #batchView .section-heading { margin-block: 8px 5px; }
+  #batchView .section-heading { margin-block: 0 5px; }
   #batchView .section-heading .eyebrow { display: none; }
 }
 

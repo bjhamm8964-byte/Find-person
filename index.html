@@ -11,7 +11,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.svg">
-  <link rel="stylesheet" href="styles.css?v=20261203-todo-badge">
+  <link rel="stylesheet" href="styles.css?v=20261204-compact-search">
 <style data-touch-zoom-lock>
   :where(html, body) { touch-action: pan-x pan-y; }
   :where(body *) { touch-action: manipulation; }
@@ -57,7 +57,7 @@
           <button class="gender-filter" type="button" data-gender="女" aria-pressed="false">女</button>
           <button class="gender-filter" type="button" data-gender="cadre" aria-pressed="false">班干</button>
         </div>
-        <p id="searchHint" class="search-hint">支持姓名、拼音和首字母</p>
+        <p id="searchHint" class="search-hint" role="status"></p>
       </section>
 
       <section id="findView" class="view">
@@ -289,7 +289,7 @@
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="app.js?v=20261203-todo-badge" defer></script>
+  <script src="app.js?v=20261204-compact-search" defer></script>
   <script src="duty-readonly.js?v=20261202-mobile" defer></script>
   <script src="seating-readonly.js?v=20261202-mobile" defer></script>
 </body>
