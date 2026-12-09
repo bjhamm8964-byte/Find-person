@@ -92,6 +92,8 @@ main { max-width: 920px; margin: 0 auto; padding: 12px 0 calc(36px + env(safe-ar
 .status-chip { position: absolute; z-index: 3; top: 62px; right: 16px; max-width: calc(100% - 32px); overflow: hidden; padding: 7px 10px; border-radius: 13px; color: #fff; font-size: 12px; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; box-shadow: 0 5px 14px rgba(0,0,0,.16); }
 .pick-mark { position: absolute; z-index: 3; top: 15px; right: 15px; display: grid; place-items: center; width: 38px; height: 38px; border: 2px solid rgba(255,255,255,.8); border-radius: 50%; color: transparent; background: rgba(10,18,14,.2); font-size: 20px; }
 .student-card.picked .pick-mark { color: var(--green); background: #fff; }
+.student-rail.batch-keyboard .student-card:focus { outline: 3px solid #185bb5; outline-offset: 2px; }
+.student-card.batch-keyboard-checked .pick-mark { color: #fff; background: #185bb5; }
 .student-rail.pick-mode .pick-mark { border-width: 3px; background: rgba(10,18,14,.38); box-shadow: 0 3px 12px rgba(0,0,0,.2); }
 .student-rail.pick-mode .student-card.picked .pick-mark { color: var(--green); background: #fff; }
 .student-card.placeholder img { padding: 95px; object-fit: contain; background: #dfe7df; }

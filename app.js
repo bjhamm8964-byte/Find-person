@@ -630,7 +630,12 @@ function togglePick(name) {
   persistPicked(); renderStudents(); renderPicked(); toast(adding ? `已加入 ${name}` : `已移除 ${name}`);
 }
 
-function confirmBatchStudent(student) {
+function prepareNextBatchSearch() {
+  els.searchInput.focus({preventScroll:true});
+  if (state.query) els.searchInput.select();
+}
+
+function confirmBatchStudent(student, fromKeyboard = false) {
   if (searchTerms(state.query).length < 2) {
     state.query = "";
     els.searchInput.value = "";
@@ -641,13 +646,32 @@ function confirmBatchStudent(student) {
   } else {
     togglePick(student.name);
   }
-  els.searchInput.blur();
+  if (fromKeyboard) prepareNextBatchSearch();
+  else els.searchInput.blur();
+}
+
+const batchSearchHint = "完整姓名或唯一结果按回车加入，多条结果按 ↓ 勾选";
+let batchKeyboardPicks = null;
+
+function exitBatchKeyboardSelection() {
+  if (!batchKeyboardPicks) return;
+  batchKeyboardPicks = null;
+  els.studentRail.classList.remove("batch-keyboard");
+  for (const card of els.studentRail.querySelectorAll(".batch-keyboard-checked")) {
+    card.classList.remove("batch-keyboard-checked");
+    card.setAttribute("aria-pressed", "false");
+  }
+  els.searchHint.textContent = batchSearchHint;
 }
 
 function studentCard(student) {
   const status = statusFor(student.name); const card = document.createElement("button"); card.type = "button";
   card.className = `student-card${state.picked.has(student.name) ? " picked" : ""}${student.image ? "" : " placeholder"}`;
   card.setAttribute("aria-label", `${student.name}，${status}`);
+  if (state.mode === "batch") {
+    card.dataset.studentName = student.name;
+    card.setAttribute("aria-pressed", String(state.picked.has(student.name)));
+  }
   const meta = [student.pinyin, student.origin].filter(Boolean).join(" · ");
   card.innerHTML = `<img alt="${student.name}" src="${imageFor(student)}"><span class="gender-chip">${student.gender || "学生"}</span>${status !== "在班" ? `<span class="status-chip ${statusClass(status)}">${status}</span>` : ""}<span class="pick-mark">✓</span><span class="card-copy"><span class="card-name">${student.name}</span><span class="card-pinyin">${meta}</span></span>`;
   card.addEventListener("click", () => {
@@ -658,6 +682,7 @@ function studentCard(student) {
 }
 function renderStudents() {
   if (!state.studentsPack) return; const list = filteredStudents();
+  exitBatchKeyboardSelection();
   const batchSearch = state.mode === "batch";
   els.findView.classList.toggle("batch-results", batchSearch);
   els.findView.classList.toggle("hidden", state.mode !== "find" && !(batchSearch && state.query));
@@ -679,7 +704,7 @@ function renderStudents() {
   const genderLabel = state.genderFilter === "男" ? "男生" : state.genderFilter === "女" ? "女生" : state.genderFilter === "cadre" ? "班干" : "全班同学";
   els.resultTitle.textContent = batchSearch ? "搜索结果" : (state.query ? `搜索“${state.query}”` : genderLabel); els.resultCount.textContent = `${list.length} 人`;
   els.genderFilters.querySelectorAll("[data-gender]").forEach((button) => { const active = button.dataset.gender === state.genderFilter; button.classList.toggle("active", active); button.setAttribute("aria-pressed", String(active)); });
-  els.searchHint.textContent = batchSearch && state.query ? "点照片确认，唯一匹配可按回车" : "";
+  els.searchHint.textContent = batchSearch && list.length && state.query ? batchSearchHint : "";
   els.studentRail.replaceChildren();
   if (!list.length) { els.studentRail.append(emptyNode("没有找到，试试更短的拼音或首字母")); return; }
   list.forEach((student) => els.studentRail.append(studentCard(student)));
@@ -1067,6 +1092,7 @@ async function savePerson() { await persistPerson(true, false); }
 
 function setMode(mode) {
   const changed = mode !== state.mode;
+  if (changed) exitBatchKeyboardSelection();
   if (changed && state.mode === "seating") {
     seatingPageY = window.scrollY;
     rememberSeatingGroup();
@@ -1110,14 +1136,67 @@ let toastTimer; function toast(message) { els.toast.textContent = message; els.t
 document.querySelectorAll(".mode").forEach((button) => button.addEventListener("click", () => setMode(button.dataset.mode)));
 els.searchInput.addEventListener("input", (e) => { state.query = e.target.value.trim(); renderStudents(); }); els.clearSearch.addEventListener("click", () => { state.query=""; els.searchInput.value=""; renderStudents(); els.searchInput.focus(); });
 els.searchInput.addEventListener("keydown", (event) => {
-  if (state.mode !== "batch" || event.key !== "Enter" || event.isComposing || event.keyCode === 229 || !state.query) return;
-  event.preventDefault();
+  if (state.mode !== "batch" || !["Enter", "ArrowDown"].includes(event.key) || event.isComposing || event.keyCode === 229 || !state.query) return;
   const candidates = filteredStudents();
+  if (event.key === "ArrowDown" && candidates.length < 2) return;
+  event.preventDefault();
+  if (event.repeat) return;
+  if (event.key === "ArrowDown") {
+    batchKeyboardPicks = new Set();
+    els.studentRail.classList.add("batch-keyboard");
+    els.searchHint.textContent = "方向键移动，空格勾选，回车确认，Esc 取消";
+    els.studentRail.querySelector(".student-card")?.focus();
+    return;
+  }
   const terms = searchTerms(state.query);
   const exactName = terms.length === 1 && candidates.find((student) => normalize(student.name) === terms[0]);
-  if (exactName) confirmBatchStudent(exactName);
-  else if (candidates.length === 1) confirmBatchStudent(candidates[0]);
-  else if (candidates.length > 1) els.searchHint.textContent = "找到多名学生，请点照片确认";
+  if (exactName) confirmBatchStudent(exactName, true);
+  else if (candidates.length === 1) confirmBatchStudent(candidates[0], true);
+  else if (candidates.length > 1) els.searchHint.textContent = "找到多名学生，按 ↓ 勾选，也可点照片确认";
+});
+els.studentRail.addEventListener("keydown", (event) => {
+  const card = event.target.closest(".student-card");
+  if (!batchKeyboardPicks || !card || event.isComposing || event.keyCode === 229) return;
+  const key = event.key;
+  if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", " ", "Enter", "Escape"].includes(key)) return;
+  event.preventDefault();
+  if (key.startsWith("Arrow")) {
+    const cards = [...els.studentRail.querySelectorAll(".student-card")];
+    const columns = getComputedStyle(els.studentRail).gridTemplateColumns.split(" ").length;
+    const index = cards.indexOf(card);
+    const column = index % columns;
+    const offsets = {ArrowLeft: column > 0 ? -1 : 0, ArrowRight: column < columns - 1 ? 1 : 0, ArrowUp: -columns, ArrowDown: columns};
+    cards[index + offsets[key]]?.focus();
+    return;
+  }
+  if (event.repeat) return;
+  if (key === "Escape") {
+    exitBatchKeyboardSelection();
+    prepareNextBatchSearch();
+    return;
+  }
+  if (key === " ") {
+    const name = card.dataset.studentName;
+    if (state.picked.has(name)) return toast(`已在名单中：${name}`);
+    const checked = !batchKeyboardPicks.delete(name);
+    if (checked) batchKeyboardPicks.add(name);
+    card.classList.toggle("batch-keyboard-checked", checked);
+    card.setAttribute("aria-pressed", String(checked));
+    return;
+  }
+  if (!batchKeyboardPicks.size) return toast("先按空格勾选要加入的学生");
+  const count = batchKeyboardPicks.size;
+  for (const name of batchKeyboardPicks) state.picked.add(name);
+  if (searchTerms(state.query).length < 2) {
+    state.query = "";
+    els.searchInput.value = "";
+  }
+  persistPicked(); renderStudents(); renderPicked();
+  prepareNextBatchSearch();
+  toast(`已加入 ${count} 人`);
+});
+els.studentRail.addEventListener("focusout", (event) => {
+  if (!els.studentRail.contains(event.relatedTarget)) exitBatchKeyboardSelection();
 });
 els.genderFilters.addEventListener("click", (event) => { const button = event.target.closest("[data-gender]"); if (!button) return; state.genderFilter = button.dataset.gender; renderStudents(); });
 els.layoutToggle.addEventListener("click", () => { state.findLayout = state.findLayout === "grid" ? "cards" : "grid"; localStorage.setItem("find-person-layout",state.findLayout); renderStudents(); });

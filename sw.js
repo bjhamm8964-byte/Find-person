@@ -1,5 +1,5 @@
-const CACHE = "find-person-shell-v51";
-const SHELL = ["./", "index.html", "styles.css?v=20261204-compact-search", "app.js?v=20261204-multi-search", "duty-readonly.js?v=20261202-mobile", "seating-readonly.js?v=20261202-mobile", "manifest.webmanifest", "icon.svg"];
+const CACHE = "find-person-shell-v52";
+const SHELL = ["./", "index.html", "styles.css?v=20261209-batch-keyboard", "app.js?v=20261209-batch-keyboard", "duty-readonly.js?v=20261202-mobile", "seating-readonly.js?v=20261202-mobile", "manifest.webmanifest", "icon.svg"];
 self.addEventListener("install", (event) => event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL))));
 self.addEventListener("activate", (event) => event.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))))));
 self.addEventListener("fetch", (event) => {
