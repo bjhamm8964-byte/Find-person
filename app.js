@@ -29,7 +29,7 @@ const ids = [
   "personManagement","closeManagement","managementTitle","managementSummaryView","impressionSummary","managementNote","leaveCount","contributionCount","disciplineCount","disciplineLevel","advancementLevel","latestDiscipline","toggleCadre","editImpression","addDiscipline","cadreEditor","cadreRoleButtons","cadreRoleInput","removeCadre","cancelCadre","saveCadre","impressionEditor","impressionButtons","managementNoteInput","cancelImpression","saveImpression","disciplineEditor","managementRecordKindButtons","disciplineOnlyFields","disciplineTypeButtons","disciplineSeverityButtons","recordFactLabel","disciplineFact","cancelDiscipline","saveDiscipline","toast"
 ];
 ids.push("personalTagList", "addPersonalTag");
-ids.push("saveBatch", "openSavedBatches", "savedBatchesDialog", "savedBatches", "batchFeedback", "copyHomeworkMissing", "homeworkCopyStatus");
+ids.push("saveBatch", "openSavedBatches", "savedBatchesDialog", "savedBatches", "clearSavedBatches", "batchFeedback", "copyHomeworkMissing", "homeworkCopyStatus");
 ids.push("checkHomework", "homeworkDialog", "homeworkSummary", "homeworkMissingTitle", "homeworkMissing", "homeworkAwayTitle", "homeworkAway");
 const els = Object.fromEntries(ids.map((id) => [id, $(id)]));
 
@@ -923,6 +923,7 @@ async function updateSavedBatches(change) {
 
 function updateBatchCount(entries) {
   const count = entries.length;
+  els.clearSavedBatches.disabled = count === 0;
   els.batchCount.textContent = count ? String(count) : "";
   els.batchCount.parentElement.setAttribute("aria-label", count ? `点人，${count} 条待办` : "点人");
   if (count) els.openSavedBatches.dataset.count = String(count);
@@ -1245,6 +1246,17 @@ els.openSavedBatches.addEventListener("click", async () => {
     renderSavedBatches(await dbGet(savedBatchesKey) || []);
     els.savedBatchesDialog.showModal();
   } catch { els.batchFeedback.textContent = "无法读取本机待办"; }
+});
+els.clearSavedBatches.addEventListener("click", async () => {
+  if (!window.confirm("清空所有已保存的待办名单？")) return;
+  els.clearSavedBatches.disabled = true;
+  try {
+    renderSavedBatches(await updateSavedBatches(() => []));
+    if (els.savedBatchesDialog.open) els.savedBatchesDialog.querySelector('button[value="cancel"]').focus();
+  } catch {
+    els.clearSavedBatches.disabled = false;
+    window.alert("清空失败，请重试");
+  }
 });
 els.copyBatch.addEventListener("click", async () => { if (!state.picked.size) return toast("还没有选择学生"); const text=batchSummaryText([...state.picked],els.batchNote.value); try { await navigator.clipboard.writeText(text); toast("名单与备注已复制"); } catch { window.prompt("长按复制",text); } });
 els.copyWhereSummary.addEventListener("click", async () => { const text = whereaboutsSummaryText(); try { await navigator.clipboard.writeText(text); toast("今日去向信息已复制"); } catch { window.prompt("长按复制", text); } });

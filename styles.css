@@ -273,6 +273,9 @@ dialog form { padding: 20px; }
 dialog:not(.person-dialog) > form { display: flex; flex-direction: column; max-height: min(84dvh, 760px); padding: 0; overflow: hidden; }
 .dialog-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px 8px 20px; border-bottom: 1px solid var(--line); }
 .dialog-head button { flex: 0 0 44px; width: 44px; height: 44px; border: 0; border-radius: 12px; background: var(--green-2); font-size: 26px; }
+.saved-batch-dialog-actions { display: flex; align-items: center; gap: 8px; }
+#clearSavedBatches { flex: 0 0 auto; width: auto; min-width: 44px; padding: 0 10px; color: var(--danger); background: transparent; font-size: 14px; font-weight: 700; }
+#clearSavedBatches:disabled { opacity: .45; }
 .dialog-scroll { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 12px 20px 20px; }
 dialog p { color: var(--muted); line-height: 1.6; }
 .data-block { margin: 14px 0; padding: 14px; border: 1px solid var(--line); border-radius: 17px; }

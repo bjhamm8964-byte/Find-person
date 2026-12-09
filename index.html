@@ -11,7 +11,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.svg">
-  <link rel="stylesheet" href="styles.css?v=20261209-batch-keyboard">
+  <link rel="stylesheet" href="styles.css?v=20261209-clear-saved-batches">
 <style data-touch-zoom-lock>
   :where(html, body) { touch-action: pan-x pan-y; }
   :where(body *) { touch-action: manipulation; }
@@ -148,7 +148,13 @@
 
   <dialog id="savedBatchesDialog" class="data-dialog" aria-labelledby="savedBatchesTitle">
     <form method="dialog">
-      <div class="dialog-head"><h2 id="savedBatchesTitle">待办名单</h2><button value="cancel" aria-label="关闭待办名单">×</button></div>
+      <div class="dialog-head">
+        <h2 id="savedBatchesTitle">待办名单</h2>
+        <div class="saved-batch-dialog-actions">
+          <button id="clearSavedBatches" type="button" aria-label="清空待办名单" disabled>清空</button>
+          <button value="cancel" aria-label="关闭待办名单" autofocus>×</button>
+        </div>
+      </div>
       <div class="dialog-scroll">
         <div id="savedBatches" class="saved-batches"></div>
       </div>
@@ -289,7 +295,7 @@
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="app.js?v=20261209-batch-keyboard" defer></script>
+  <script src="app.js?v=20261209-clear-saved-batches" defer></script>
   <script src="duty-readonly.js?v=20261202-mobile" defer></script>
   <script src="seating-readonly.js?v=20261202-mobile" defer></script>
 </body>
