@@ -360,6 +360,11 @@ function teacherConnection(value){
 function presenceConnection(){
   try{return teacherConnection(JSON.parse(localStorage.getItem(presenceKey)));}catch{return null;}
 }
+async function importTeacherConnection(file){
+  if(file.size>10000)throw Error("请选择教师管理连接 JSON");
+  const connection=teacherConnection(JSON.parse(await file.text()));
+  localStorage.setItem(presenceKey,JSON.stringify(connection));
+}
 function todayPresence(){
   const records=currentRecords();
   return {date:localDateKey(),total:records.length,absent:records.filter(r=>r.status!=="在班").map(r=>r.name)};
@@ -380,9 +385,8 @@ document.getElementById("presenceChoose").onclick=()=>presenceFile.click();
 presenceFile.onchange=async()=>{
   const file=presenceFile.files[0];if(!file)return;
   try{
-    if(file.size>10000)throw Error("请选择教师管理连接 JSON");
-    const connection=teacherConnection(JSON.parse(await file.text()));
-    localStorage.setItem(presenceKey,JSON.stringify(connection));refreshPresence("教师连接已就绪");if(presenceReadDialog.open)fetchCloudPresence();
+    await importTeacherConnection(file);
+    refreshPresence("教师连接已就绪");if(presenceReadDialog.open)fetchCloudPresence();
   }catch(e){refreshPresence(e.message);if(presenceReadDialog.open)presenceReadMessage.textContent=e.message;}finally{presenceFile.value="";}
 };
 async function presenceRequest(connection,data){
@@ -1224,6 +1228,63 @@ function renderPicked() {
 
 const savedBatchesKey = "saved-point-batches-v1";
 const issueTitles = { seating: "课堂问题", duty: "值日扣分", dorm: "宿舍纪律扣分" };
+const issueUploadDialog = $("issueUploadDialog");
+const issueUploadMessage = $("issueUploadMessage");
+const issueUploadSubmit = $("issueUploadSubmit");
+const issueUploadFile = $("issueUploadFile");
+let pendingIssueUpload = null;
+let issueUploading = false;
+
+function openIssueUpload(entry) {
+  pendingIssueUpload = {
+    kind: entry.issueKind,
+    names: [...new Set(entry.names)],
+    requestId: crypto.randomUUID().replaceAll("-", ""),
+  };
+  $("issueUploadSummary").textContent = `${issueTitles[entry.issueKind]} · ${pendingIssueUpload.names.length} 人。上传会替换云端同类名单。`;
+  issueUploadMessage.textContent = presenceConnection() ? "" : "首次使用，请导入值日 App 的教师管理连接文件。";
+  issueUploadSubmit.disabled = !presenceConnection();
+  issueUploadDialog.showModal();
+}
+
+$("issueUploadChoose").onclick = () => issueUploadFile.click();
+issueUploadFile.onchange = async () => {
+  const file = issueUploadFile.files[0];
+  if (!file) return;
+  try {
+    await importTeacherConnection(file);
+    issueUploadMessage.textContent = "教师连接已就绪";
+    issueUploadSubmit.disabled = !pendingIssueUpload;
+  } catch (error) {
+    issueUploadMessage.textContent = error.message;
+  } finally { issueUploadFile.value = ""; }
+};
+issueUploadDialog.addEventListener("cancel", (event) => { if (issueUploading) event.preventDefault(); });
+issueUploadSubmit.onclick = async () => {
+  const connection = presenceConnection();
+  const snapshot = pendingIssueUpload;
+  if (issueUploading || !connection || !snapshot) return;
+  issueUploading = true;
+  const close = $("issueUploadClose");
+  const choose = $("issueUploadChoose");
+  close.disabled = choose.disabled = issueUploadSubmit.disabled = true;
+  issueUploadMessage.textContent = "正在上传…";
+  try {
+    const current = await presenceRequest(connection, { action: "issues-read" });
+    const revision = current.lists?.[snapshot.kind]?.revision;
+    if (revision === undefined) throw Error("服务器未返回该分类的版本");
+    if (JSON.stringify(connection) !== JSON.stringify(presenceConnection())) throw Error("连接已变化，请重新上传");
+    await presenceRequest(connection, { action: "issues-send", ...snapshot, expectedRevision: revision });
+    pendingIssueUpload = null;
+    issueUploadMessage.textContent = "已上传。可在值日 App 获取问题登记人员。";
+  } catch (error) {
+    issueUploadMessage.textContent = error.name === "AbortError" ? "连接超时，请重试" : error.message;
+  } finally {
+    issueUploading = false;
+    close.disabled = choose.disabled = false;
+    issueUploadSubmit.disabled = !pendingIssueUpload;
+  }
+};
 let savedIssueGroups = [];
 
 function issueGroupId(kind, date) {
@@ -1413,9 +1474,8 @@ function renderSavedBatches(entries) {
       upload.type = "button";
       upload.className = "saved-batch-upload";
       upload.textContent = "上传";
-      upload.title = "服务器功能待接入";
-      upload.setAttribute("aria-label", "上传（服务器功能待接入）");
-      upload.disabled = true;
+      upload.title = "上传问题登记名单";
+      upload.onclick = () => openIssueUpload(entry);
       actions.append(upload);
     }
     front.append(card, tools);

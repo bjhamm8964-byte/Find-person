@@ -330,7 +330,8 @@ textarea:focus, .search-box:focus-within { border-color: rgba(31,91,70,.55); box
 .saved-batch-actions button { min-width: 64px; min-height: 44px; border: 0; padding: 0 8px; color: #fff; font-size: 13px; font-weight: 750; cursor: pointer; }
 .saved-batch-complete { background: var(--green); }
 .saved-batch-remove { background: var(--danger); }
-.saved-batch-actions .saved-batch-upload { color: #fff; background: #2463EB; cursor: default; opacity: 1; }
+.saved-batch-actions .saved-batch-upload { color: #fff; background: #2463EB; }
+#issueUploadSubmit:disabled { opacity: .5; cursor: default; }
 .homework-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .homework-actions .secondary-button { min-height: 44px; padding-inline: 10px; font-size: 13px; }
 .homework-actions .secondary-button:disabled { opacity: .5; cursor: default; }
