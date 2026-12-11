@@ -861,6 +861,8 @@ function openDutyDetail(date, row, index) {
   els.dutyDetailDialog.showModal();
 }
 
+const dutyHoldMs = 500;
+
 function bindDutyDetail(person, open) {
   let press = null;
   let suppressClick = false;
@@ -880,17 +882,24 @@ function bindDutyDetail(person, open) {
     if (!event.isPrimary || event.button !== 0) return;
     cancelPress();
     suppressClick = false;
-    press = { id: event.pointerId, x: event.clientX, y: event.clientY, timer: setTimeout(show, 500) };
+    press = { id: event.pointerId, x: event.clientX, y: event.clientY, startedAt: event.timeStamp, touch: event.pointerType === "touch" };
+    // Keep the dialog out of the active touch gesture on iOS.
+    if (!press.touch) press.timer = setTimeout(show, dutyHoldMs);
   });
   person.addEventListener("pointermove", (event) => {
     if (press?.id === event.pointerId && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 10) cancelPress();
   });
-  for (const type of ["pointerup", "pointercancel", "pointerleave"]) {
+  person.addEventListener("pointerup", (event) => {
+    if (press?.id !== event.pointerId) return;
+    if (press.touch && event.timeStamp - press.startedAt >= dutyHoldMs) show();
+    else cancelPress();
+  });
+  for (const type of ["pointercancel", "pointerleave"]) {
     person.addEventListener(type, (event) => { if (press?.id === event.pointerId) cancelPress(); });
   }
   person.addEventListener("contextmenu", (event) => {
     event.preventDefault();
-    show();
+    if (!press?.touch && event.pointerType !== "touch") show();
   });
   person.addEventListener("keydown", (event) => {
     if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return;
@@ -1013,10 +1022,6 @@ function dormButton(text, className, label, action) {
 function renderDormControls(section, edit) {
   const controls = document.createElement("div");
   controls.className = "dorm-edit-controls";
-  const hint = document.createElement("p");
-  hint.setAttribute("role", "status");
-  hint.textContent = edit.selected ? `已选 ${edit.selected.name}，点目标床位移动或互换` : "点选头像，再点目标床位。空出末排后可减床。";
-  controls.append(hint);
   const buttons = document.createElement("div");
   buttons.className = "dorm-edit-buttons";
   for (const side of dormSides) {
@@ -1035,7 +1040,9 @@ function renderDormControls(section, edit) {
     const add = dormButton("+", "dorm-control", `增加${side}侧一排床位`, () => change(1));
     remove.disabled = !edit.rows[side];
     add.disabled = edit.rows[side] >= 99;
-    pair.append(`${side}侧`, remove, add);
+    const label = document.createElement("span");
+    label.textContent = `${side}侧`;
+    pair.append(label, remove, add);
     buttons.append(pair);
   }
   buttons.append(
@@ -1133,10 +1140,21 @@ function renderDorm() {
       const sideGrid = document.createElement("div");
       sideGrid.className = "dorm-bed-side";
       sideGrid.setAttribute("aria-label", `${side}侧床位`);
+      const levels = side === "左" ? ["上", "下"] : ["下", "上"];
+      if (rows[side]) {
+        const heading = document.createElement("div");
+        heading.className = "dorm-bed-head";
+        for (const level of levels) {
+          const label = document.createElement("span");
+          label.textContent = `${level}铺`;
+          heading.append(label);
+        }
+        sideGrid.append(heading);
+      }
       for (let row = 1; row <= rows[side]; row++) {
         const pair = document.createElement("div");
         pair.className = "dorm-bed-pair";
-        for (const level of ["上", "下"]) {
+        for (const level of levels) {
           const bed = `${side}${row}${level}`;
           pair.append(dormBedCard(beds.get(bed), bed, roomNames, edit));
         }
