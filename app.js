@@ -15,7 +15,7 @@ const placeholderImage = "data:image/svg+xml;charset=utf-8," + encodeURIComponen
 const state = {
   studentsPack: null, duty: null, dorm: null, seating: null, whereabouts: {}, leaves: {},
   history: {}, autoArchive: true, management: {}, dutyOps: { commissioners: {}, days: {}, debts: {} },
-  mode: "find", query: "", genderFilter: "all", findLayout: localStorage.getItem("find-person-layout") === "grid" ? "grid" : "cards", studentSort: localStorage.getItem("find-person-student-sort") || "default", pickMode: false, seatingEdit: false, seatingPerspective: "teacher", currentPerson: null, pendingPhoto: null,
+  mode: "find", query: "", genderFilter: "all", findLayout: localStorage.getItem("find-person-layout") === "grid" ? "grid" : "cards", studentSort: localStorage.getItem("find-person-student-sort") || "default", pickMode: false, issueMode: false, seatingEdit: false, seatingPerspective: "teacher", currentPerson: null, pendingPhoto: null,
   impressionDraft: [], personalTagsDraft: [], recordKindDraft: "discipline", disciplineTypeDraft: "课堂", disciplineLevelDraft: "轻微",
   viewerNames: [], viewerIndex: 0,
   picked: new Set(JSON.parse(localStorage.getItem("find-person-picked") || "[]")),
@@ -28,7 +28,7 @@ const ids = [
   "pickedList","batchNote","copyBatch","clearBatch","personDialog","personHero","personName","personPhoto","personPinyin","personRole","personDorm","personPrev","personNext","personPick","togglePersonEditor","personEditor","closePersonEditor","personStatus","personStatusButtons","leaveUntilWrap","leaveUntil","personNote","personPhotoFile","savePerson","personSaveStatus",
   "personManagement","closeManagement","managementTitle","managementSummaryView","impressionSummary","managementNote","leaveCount","contributionCount","disciplineCount","disciplineLevel","advancementLevel","latestDiscipline","toggleCadre","editImpression","addDiscipline","cadreEditor","cadreRoleButtons","cadreRoleInput","removeCadre","cancelCadre","saveCadre","impressionEditor","impressionButtons","managementNoteInput","cancelImpression","saveImpression","disciplineEditor","managementRecordKindButtons","disciplineOnlyFields","disciplineTypeButtons","disciplineSeverityButtons","recordFactLabel","disciplineFact","cancelDiscipline","saveDiscipline","toast"
 ];
-ids.push("personalTagList", "addPersonalTag");
+ids.push("personalTagList", "addPersonalTag", "issueModeToggle", "clearBatchNote");
 ids.push("saveBatch", "openSavedBatches", "savedBatchesDialog", "savedBatches", "clearSavedBatches", "batchFeedback", "copyHomeworkMissing", "homeworkCopyStatus");
 ids.push("checkHomework", "homeworkDialog", "homeworkSummary", "homeworkMissingTitle", "homeworkMissing", "homeworkAwayTitle", "homeworkAway");
 const els = Object.fromEntries(ids.map((id) => [id, $(id)]));
@@ -746,7 +746,7 @@ function renderSeating() {
   els.seatingPerspectiveToggle.setAttribute("aria-pressed", String(studentView));
   els.seatingEditToggle.textContent = state.seatingEdit ? "完成调整" : "调整座位";
   els.seatingEditToggle.classList.toggle("active", state.seatingEdit);
-  els.seatingEditToggle.disabled = studentView;
+  els.seatingEditToggle.disabled = studentView || state.issueMode;
   els.seatingBoard.classList.toggle("editing", state.seatingEdit);
   els.seatingBoard.classList.toggle("student-perspective", studentView);
   els.seatingNotice.textContent = studentView ? "左右滑动切换1～4组 · 学生视角：打印后交给纪律委员圈出吵闹区域" : unmatched.length ? `${unmatched.length} 个姓名未匹配名册，请核对座位表` : state.seatingEdit ? "左右滑动切换大组 · 按住姓名拖到另一座位即可互换，修改自动保存在本机" : state.studentsPack ? "左右滑动切换1～4组 · 点击姓名查看详情 · 红框表示当前不在班" : "座位表已就绪，可直接打印或另存为 PDF";
@@ -784,7 +784,7 @@ function seatNode(name, groupIndex, rowIndex, columnIndex, matchedNames) {
   if (!name) { button.setAttribute("aria-label", "空座位"); button.innerHTML = "<span>空位</span>"; return button; }
   button.setAttribute("aria-label", `${name}，${status}`);
   button.innerHTML = `<strong>${name}</strong>${status !== "在班" ? `<span>${status}</span>` : ""}`;
-  button.addEventListener("click", () => { if (!state.seatingEdit && state.seatingPerspective !== "student") openPerson(name, matchedNames); });
+  bindIssueCard(button, "seating", name, () => { if (!state.seatingEdit && state.seatingPerspective !== "student") openPerson(name, matchedNames); });
   button.addEventListener("pointerdown", startSeatDrag);
   return button;
 }
@@ -793,7 +793,7 @@ function seatPosition(node) { return [Number(node.dataset.group), Number(node.da
 function seatValue([groupIndex,rowIndex,columnIndex]) { return state.seating.groups[groupIndex].rows[rowIndex][columnIndex] || ""; }
 function setSeatValue([groupIndex,rowIndex,columnIndex], value) { state.seating.groups[groupIndex].rows[rowIndex][columnIndex] = value; }
 function startSeatDrag(event) {
-  if (state.seatingPerspective === "student" || !state.seatingEdit || !event.currentTarget.classList.contains("seat-person")) return;
+  if (state.issueMode || state.seatingPerspective === "student" || !state.seatingEdit || !event.currentTarget.classList.contains("seat-person")) return;
   event.preventDefault(); const source = event.currentTarget; const startX = event.clientX; const startY = event.clientY; let target = null;
   source.classList.add("dragging");
   const targetAt = (clientX,clientY) => { source.style.pointerEvents = "none"; const found = document.elementFromPoint(clientX,clientY)?.closest("[data-group][data-row][data-column]"); source.style.pointerEvents = ""; return found; };
@@ -831,7 +831,7 @@ function renderDuty() {
   for(const row of plan.assignments){
     const section=document.createElement('section');section.className='duty-group';const heading=document.createElement('h3');heading.textContent=row.area+' · '+row.task;section.append(heading);
     const strip=document.createElement('div');strip.className='avatar-strip';
-    row.names.forEach((name,index)=>{const person=document.createElement('button');person.type='button';person.className='duty-person';const photo=document.createElement('span');photo.className='mini-photo';const img=document.createElement('img');img.alt=name;img.src=imageFor(studentByName(name));photo.append(img);const label=document.createElement('span');label.textContent=name;person.append(photo,label);const detail=[row.roles?.[index],row.notes?.[index]].filter(Boolean).join(' · ');if(detail){const small=document.createElement('small');small.textContent=detail;person.append(small);}person.addEventListener('click',()=>{if(studentByName(name))openPerson(name,row.names);else toast('该学生未在本机学生库中');});strip.append(person);});
+    row.names.forEach((name,index)=>{const person=document.createElement('button');person.type='button';person.className='duty-person';const photo=document.createElement('span');photo.className='mini-photo';const img=document.createElement('img');img.alt=name;img.src=imageFor(studentByName(name));photo.append(img);const label=document.createElement('span');label.textContent=name;person.append(photo,label);const detail=[row.roles?.[index],row.notes?.[index]].filter(Boolean).join(' · ');if(detail){const small=document.createElement('small');small.textContent=detail;person.append(small);}bindIssueCard(person,'duty',name,()=>{if(studentByName(name))openPerson(name,row.names);else toast('该学生未在本机学生库中');});strip.append(person);});
     section.append(strip);els.dutyList.append(section);
   }
 }
@@ -846,7 +846,7 @@ function renderDorm() {
     section.innerHTML = `<div class="dorm-room-head"><div><h3>${room.room}</h3><p>舍长：${room.leader || "未设置"}</p></div><span>当前${room.members.length - absent}人【共${room.members.length}人 · ${absent}人不在班】</span></div><div class="dorm-members"></div>`;
     const grid = section.querySelector(".dorm-members");
     const roomNames = room.members.map((raw) => typeof raw === "string" ? raw : raw.name);
-    room.members.forEach((raw) => { const member = typeof raw === "string" ? {name:raw} : raw; const person = smallPerson(studentByName(member.name), member.name, statusFor(member.name), member.bed || ""); person.addEventListener("click", () => openPerson(member.name, roomNames)); grid.append(person); });
+    room.members.forEach((raw) => { const member = typeof raw === "string" ? {name:raw} : raw; const person = smallPerson(studentByName(member.name), member.name, statusFor(member.name), member.bed || ""); bindIssueCard(person, "dorm", member.name, () => openPerson(member.name, roomNames)); grid.append(person); });
     els.dormList.append(section);
   });
 }
@@ -903,6 +903,63 @@ function renderPicked() {
 }
 
 const savedBatchesKey = "saved-point-batches-v1";
+const issueTitles = { seating: "课堂问题", duty: "值日扣分", dorm: "宿舍纪律扣分" };
+let savedIssueGroups = [];
+
+function issueGroupId(kind, date) {
+  return `issue:${date}:${kind}`;
+}
+
+function updateIssueCard(card, date = localDateKey()) {
+  const { issueKind, issueName } = card.dataset;
+  const group = savedIssueGroups.find((entry) => entry.id === issueGroupId(issueKind, date));
+  const registered = !!group?.names.includes(issueName);
+  card.classList.toggle("issue-registered", registered);
+  if (state.issueMode) card.setAttribute("aria-pressed", String(registered));
+  else card.removeAttribute("aria-pressed");
+}
+
+function refreshIssueCards() {
+  const date = localDateKey();
+  document.querySelectorAll("[data-issue-kind]").forEach((card) => updateIssueCard(card, date));
+}
+
+function bindIssueCard(card, kind, name, open) {
+  card.dataset.issueKind = kind;
+  card.dataset.issueName = name;
+  updateIssueCard(card);
+  card.addEventListener("click", () => {
+    if (state.issueMode) void registerIssue(kind, name);
+    else open();
+  });
+}
+
+async function registerIssue(kind, name) {
+  const date = localDateKey();
+  const id = issueGroupId(kind, date);
+  const savedAt = new Date().toISOString();
+  let added = false;
+  try {
+    const entries = await updateSavedBatches((items) => {
+      const previous = items.find((item) => item.id === id);
+      if (previous?.names.includes(name)) return items;
+      added = true;
+      const entry = { id, savedAt, issueKind: kind, issueDate: date, names: [...(previous?.names || []), name], note: "" };
+      return [entry, ...items.filter((item) => item.id !== id)];
+    });
+    if (els.savedBatchesDialog.open) renderSavedBatches(entries);
+    else updateBatchCount(entries);
+    toast(added ? `已记入今日${issueTitles[kind]}` : `已在今日${issueTitles[kind]}待办中`);
+  } catch {
+    toast("登记失败，请检查本机存储后重试");
+  }
+}
+
+function updateBatchNote() {
+  localStorage.setItem("find-person-note", els.batchNote.value);
+  els.clearBatchNote.hidden = !els.batchNote.value;
+}
+
 async function updateSavedBatches(change) {
   const db = await openDB();
   try {
@@ -922,8 +979,10 @@ async function updateSavedBatches(change) {
 }
 
 function updateBatchCount(entries) {
-  const count = entries.length;
-  els.clearSavedBatches.disabled = count === 0;
+  savedIssueGroups = entries.filter((entry) => Object.hasOwn(issueTitles, entry.issueKind));
+  refreshIssueCards();
+  const count = entries.filter((entry) => !entry.completedAt).length;
+  els.clearSavedBatches.disabled = entries.length === 0;
   els.batchCount.textContent = count ? String(count) : "";
   els.batchCount.parentElement.setAttribute("aria-label", count ? `点人，${count} 条待办` : "点人");
   if (count) els.openSavedBatches.dataset.count = String(count);
@@ -936,15 +995,38 @@ function renderSavedBatches(entries) {
   els.savedBatches.replaceChildren();
   if (!entries.length) { els.savedBatches.append(emptyNode("暂无已保存名单")); return; }
   for (const entry of entries) {
+    const issueTitle = Object.hasOwn(issueTitles, entry.issueKind) ? issueTitles[entry.issueKind] : "";
+    const row = document.createElement("div");
+    row.className = "saved-batch-row";
+    const front = document.createElement("div");
+    front.className = "saved-batch-front";
     const card = document.createElement("details");
     card.className = "saved-batch";
     const header = document.createElement("summary");
-    const date = new Date(entry.savedAt);
-    header.textContent = localDateKey(date) + " " + formatCopyTime(date) + ` · ${entry.names.length} 人`;
     const label = document.createElement("strong");
-    const preview = entry.note || entry.names.join("、");
-    label.textContent = " · " + (preview.length > 26 ? preview.slice(0, 26) + "…" : preview);
-    header.append(label);
+    let statusHost = header;
+    if (issueTitle) {
+      const copy = document.createElement("span");
+      copy.className = "issue-summary-copy";
+      const meta = document.createElement("small");
+      meta.textContent = `${entry.issueDate} · ${entry.names.length} 人`;
+      label.textContent = issueTitle;
+      copy.append(label, meta);
+      header.append(copy);
+      statusHost = meta;
+    } else {
+      const date = new Date(entry.savedAt);
+      header.textContent = localDateKey(date) + " " + formatCopyTime(date) + ` · ${entry.names.length} 人`;
+      const preview = entry.note || entry.names.join("、");
+      label.textContent = " · " + (preview.length > 26 ? preview.slice(0, 26) + "…" : preview);
+      header.append(label);
+    }
+    if (entry.completedAt) {
+      const status = document.createElement("small");
+      status.className = "saved-batch-status";
+      status.textContent = "已完成";
+      statusHost.append(status);
+    }
     const names = document.createElement("p");
     names.textContent = entry.names.join("、");
     card.append(header, names);
@@ -953,34 +1035,73 @@ function renderSavedBatches(entries) {
       note.textContent = entry.note;
       card.append(note);
     }
-    const actions = document.createElement("div");
-    actions.className = "saved-batch-actions";
+
     const use = document.createElement("button");
-    use.type = "button"; use.className = "secondary-button"; use.textContent = "用此名单";
+    use.type = "button";
+    use.className = "secondary-button saved-batch-use";
+    use.textContent = "用此名单";
     use.onclick = () => {
       state.picked = new Set(entry.names.filter((name) => studentByName(name)));
-      els.batchNote.value = entry.note;
-      localStorage.setItem("find-person-note", entry.note);
+      els.batchNote.value = entry.note || "";
+      updateBatchNote();
       persistPicked();
       state.query = ""; els.searchInput.value = "";
       renderPicked(); renderStudents();
       els.savedBatchesDialog.close();
       els.batchFeedback.textContent = "已载入名单和备注";
     };
+    card.append(use);
+
+    const tools = document.createElement("div");
+    tools.className = "saved-batch-tools";
+    if (issueTitle) {
+      const cloud = document.createElement("button");
+      cloud.type = "button";
+      cloud.className = "saved-batch-cloud";
+      cloud.textContent = "☁️";
+      cloud.title = "服务器功能待接入";
+      cloud.setAttribute("aria-label", "发送问题名单到服务器，待接入");
+      cloud.disabled = true;
+      tools.append(cloud);
+      front.classList.add("has-issue-cloud");
+    }
+    const more = document.createElement("button");
+    more.type = "button";
+    more.className = "saved-batch-more";
+    more.textContent = "⋯";
+    more.setAttribute("aria-label", "待办操作");
+    more.setAttribute("aria-expanded", "false");
+    more.onclick = () => row.scrollTo({ left: row.scrollLeft > 4 ? 0 : row.scrollWidth, behavior: "smooth" });
+    row.addEventListener("scroll", () => more.setAttribute("aria-expanded", String(row.scrollLeft > 4)), { passive: true });
+    tools.append(more);
+
+    const actions = document.createElement("div");
+    actions.className = "saved-batch-actions";
+    const complete = document.createElement("button");
+    complete.type = "button";
+    complete.className = "saved-batch-complete";
+    complete.textContent = entry.completedAt ? "↶ 恢复" : "✓ 完成";
+    complete.onclick = async () => {
+      try {
+        const now = new Date().toISOString();
+        renderSavedBatches(await updateSavedBatches((items) => items.map((item) => item.id === entry.id
+          ? { ...item, completedAt: item.completedAt ? null : now } : item)));
+      } catch { window.alert("更新待办失败，请重试"); }
+    };
     const remove = document.createElement("button");
-    remove.type = "button"; remove.className = "text-button danger"; remove.textContent = "删除";
+    remove.type = "button";
+    remove.className = "saved-batch-remove";
+    remove.textContent = "删除";
     remove.onclick = async () => {
       if (!window.confirm("删除这条待办名单？")) return;
       try {
-        const remaining = await updateSavedBatches((items) => items.filter((item) => item.id !== entry.id));
-        updateBatchCount(remaining);
-        card.remove();
-        if (!remaining.length) renderSavedBatches(remaining);
+        renderSavedBatches(await updateSavedBatches((items) => items.filter((item) => item.id !== entry.id)));
       } catch { window.alert("删除失败，请重试"); }
     };
-    actions.append(use, remove);
-    card.append(actions);
-    els.savedBatches.append(card);
+    actions.append(complete, remove);
+    front.append(card, tools);
+    row.append(front, actions);
+    els.savedBatches.append(row);
   }
 }
 
@@ -1220,10 +1341,26 @@ els.seatingSetupPrintFile.addEventListener("change", async (event) => {
   requestAnimationFrame(() => requestAnimationFrame(() => window.print()));
 });
 els.studentSetupFile.addEventListener("change", (e) => importDataFile(e.target.files[0],"students")); els.studentFile.addEventListener("change", (e) => importDataFile(e.target.files[0],"students")); els.dormFile.addEventListener("change", (e) => importDataFile(e.target.files[0],"dorm")); els.seatingFile.addEventListener("change", (e) => importDataFile(e.target.files[0],"seating")); els.managementFile.addEventListener("change", (e) => importDataFile(e.target.files[0],"management"));
+els.issueModeToggle.addEventListener("click", () => {
+  state.issueMode = !state.issueMode;
+  document.body.classList.toggle("issue-mode", state.issueMode);
+  els.issueModeToggle.setAttribute("aria-pressed", String(state.issueMode));
+  if (state.issueMode) state.seatingEdit = false;
+  if (state.mode === "seating") renderSeating();
+  refreshIssueCards();
+  toast(state.issueMode ? "问题登记已开启 · 点座位、值日或宿舍姓名" : "问题登记已关闭");
+});
 els.dataButton.addEventListener("click", () => { renderDataStatus(); els.dataDialog.showModal(); }); els.exportStudents.addEventListener("click", () => exportJS("FIND_PERSON_STUDENTS_DATA",state.studentsPack,`students-data-${TODAY}.js`)); els.exportDorm.addEventListener("click", () => exportJS("FIND_PERSON_DORM_DATA",state.dorm,`dorm-data-${TODAY}.js`)); els.exportSeating.addEventListener("click", () => exportJS("FIND_PERSON_SEATING_DATA",state.seating,`seating-data-${state.seating?.date || TODAY}.js`));
 els.exportManagement.addEventListener("click", () => exportJS("FIND_PERSON_MANAGEMENT_DATA",managementExportPayload(),`management-data-${TODAY}.js`));
 els.forgetData.addEventListener("click", async () => { if (!window.confirm("确定清除这台设备上的学生、值日、宿舍、座位、历史留存、管理记录和待办名单吗？请先导出需要的备份。")) return; await clearDB(); state.studentsPack=state.duty=state.dorm=state.seating=null; state.whereabouts={}; state.leaves={}; state.history={}; state.management={}; state.dutyOps=normalizeDutyOps(null); state.autoArchive=true; els.autoArchive.checked=true; state.picked.clear(); persistPicked(); updateBatchCount([]); els.dataDialog.close(); renderAll(); toast("已清除本机全部数据"); });
-els.batchNote.value = localStorage.getItem("find-person-note") || ""; els.batchNote.addEventListener("input", () => localStorage.setItem("find-person-note",els.batchNote.value)); els.clearBatch.addEventListener("click", () => { state.picked.clear(); persistPicked(); renderPicked(); renderStudents(); toast("已清空点名组"); });
+els.batchNote.value = localStorage.getItem("find-person-note") || "";
+els.clearBatchNote.hidden = !els.batchNote.value;
+els.batchNote.addEventListener("input", updateBatchNote);
+els.clearBatchNote.addEventListener("click", () => {
+  els.batchNote.value = "";
+  updateBatchNote();
+  els.batchNote.focus();
+}); els.clearBatch.addEventListener("click", () => { state.picked.clear(); persistPicked(); renderPicked(); renderStudents(); toast("已清空点名组"); });
 els.checkHomework.addEventListener("click", openHomeworkCheck);
 els.saveBatch.addEventListener("click", async () => {
   if (!state.picked.size) { els.batchFeedback.textContent = "请先选择学生"; return; }

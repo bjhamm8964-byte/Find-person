@@ -11,7 +11,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.svg">
-  <link rel="stylesheet" href="styles.css?v=20261209-clear-saved-batches">
+  <link rel="stylesheet" href="styles.css?v=20261211-issue-mode">
 <style data-touch-zoom-lock>
   :where(html, body) { touch-action: pan-x pan-y; }
   :where(body *) { touch-action: manipulation; }
@@ -30,7 +30,10 @@
 <body>
   <header class="topbar">
     <div><p class="eyebrow">本机私密名册</p><h1>找人</h1></div>
-    <button id="dataButton" class="icon-button" type="button" aria-label="数据管理">•••</button>
+    <div class="topbar-actions">
+      <button id="issueModeToggle" class="icon-button" type="button" aria-label="问题登记模式" title="问题登记模式" aria-pressed="false">⚠️</button>
+      <button id="dataButton" class="icon-button" type="button" aria-label="数据管理">•••</button>
+    </div>
   </header>
 
   <main>
@@ -110,7 +113,10 @@
 
       <section id="batchView" class="view hidden">
         <div class="section-heading"><div><p class="eyebrow">临时点名组</p><h2>要交代的人</h2></div><button id="clearBatch" class="text-button danger" type="button">清空</button></div>
-        <textarea id="batchNote" rows="2" aria-label="备注" placeholder="备注要交代的事情"></textarea>
+        <div class="batch-note-field">
+          <textarea id="batchNote" rows="2" aria-label="备注" placeholder="备注要交代的事情"></textarea>
+          <button id="clearBatchNote" type="button" aria-label="清空要交代的事情" title="清空备注" hidden>×</button>
+        </div>
         <div class="batch-actions">
           <button id="checkHomework" class="secondary-button" type="button">作业核对</button>
           <button id="copyBatch" class="secondary-button" type="button">复制名单与备注</button>
@@ -137,7 +143,10 @@
       <div class="dialog-scroll">
         <p class="homework-hint">已选人员视为已交；仅核对当前在班学生。不在班人员单独列出。</p>
         <p id="homeworkSummary"></p>
-        <button id="copyHomeworkMissing" class="secondary-button" type="button">复制未交名单</button>
+        <div class="homework-actions">
+          <button id="copyHomeworkMissing" class="secondary-button" type="button">复制未交名单</button>
+          <button id="sendHomeworkMissing" class="secondary-button" type="button" title="服务器功能待接入" disabled>发送到服务器</button>
+        </div>
         <p id="homeworkCopyStatus" role="status"></p>
         <section><h3 id="homeworkMissingTitle">未交作业</h3><div id="homeworkMissing" class="homework-names"></div></section>
         <section><h3 id="homeworkAwayTitle">不在班，未计入未交</h3><div id="homeworkAway" class="homework-names"></div></section>
@@ -295,7 +304,7 @@
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="app.js?v=20261209-clear-saved-batches" defer></script>
+  <script src="app.js?v=20261211-issue-mode" defer></script>
   <script src="duty-readonly.js?v=20261202-mobile" defer></script>
   <script src="seating-readonly.js?v=20261202-mobile" defer></script>
 </body>
