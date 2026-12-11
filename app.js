@@ -31,7 +31,7 @@ const ids = [
 ids.push("personalTagList", "addPersonalTag", "issueModeToggle", "clearBatchNote");
 ids.push("saveBatch", "openSavedBatches", "savedBatchesDialog", "savedBatches", "clearSavedBatches", "batchFeedback", "copyHomeworkMissing", "homeworkCopyStatus");
 ids.push("checkHomework", "homeworkDialog", "homeworkSummary", "homeworkMissingTitle", "homeworkMissing", "homeworkAwayTitle", "homeworkAway");
-ids.push("dutyDetailDialog", "dutyDetailPerson", "dutyDetailFields");
+ids.push("dutyDetailDialog", "dutyDetailTask", "dutyDetailNote");
 const els = Object.fromEntries(ids.map((id) => [id, $(id)]));
 
 function openDB() {
@@ -835,29 +835,22 @@ function smallPerson(student, name, status = "在班") {
   return person;
 }
 
-function openDutyDetail(date, row, index) {
+let dutyDismissPress = false;
+els.dutyDetailDialog.addEventListener("pointerdown", (event) => {
+  dutyDismissPress = !event.target.closest(".duty-detail-field");
+});
+els.dutyDetailDialog.addEventListener("click", (event) => {
+  // The press that opened the dialog must not also dismiss it.
+  if (dutyDismissPress && !event.target.closest(".duty-detail-field")) els.dutyDetailDialog.close();
+  dutyDismissPress = false;
+});
+els.dutyDetailDialog.addEventListener("contextmenu", (event) => event.preventDefault());
+
+function openDutyDetail(row, index) {
   if (els.dutyDetailDialog.open) return;
-  const role = row.roles?.[index];
-  const note = row.notes?.[index] || "";
-  const rework = note.match(/(?:^| · )(?:返工|处罚)(?:[：:]\s*([\s\S]*))?(?= · |$)/u);
-  const extra = rework ? note.slice(0, rework.index) + note.slice(rework.index + rework[0].length) : note;
-  const fields = [
-    ["值日区域", row.area],
-    ["值日项目", row.task],
-    ["值日细节", role || "同值日项目"],
-    ["备注", extra.replace(/^ · /u, "").trim()],
-    ["返工原因", rework && (rework[1]?.trim() || "未填写")],
-  ];
-  els.dutyDetailPerson.textContent = `${row.names[index]} · ${date}`;
-  els.dutyDetailFields.replaceChildren();
-  for (const [label, value] of fields) {
-    if (!value) continue;
-    const term = document.createElement("dt");
-    term.textContent = label;
-    const detail = document.createElement("dd");
-    detail.textContent = value;
-    els.dutyDetailFields.append(term, detail);
-  }
+  els.dutyDetailTask.textContent = row.roles?.[index] || row.task || "—";
+  els.dutyDetailNote.textContent = row.notes?.[index] || "无备注";
+  dutyDismissPress = false;
   els.dutyDetailDialog.showModal();
 }
 
@@ -882,19 +875,12 @@ function bindDutyDetail(person, open) {
     if (!event.isPrimary || event.button !== 0) return;
     cancelPress();
     suppressClick = false;
-    press = { id: event.pointerId, x: event.clientX, y: event.clientY, startedAt: event.timeStamp, touch: event.pointerType === "touch" };
-    // Keep the dialog out of the active touch gesture on iOS.
-    if (!press.touch) press.timer = setTimeout(show, dutyHoldMs);
+    press = { id: event.pointerId, x: event.clientX, y: event.clientY, touch: event.pointerType === "touch", timer: setTimeout(show, dutyHoldMs) };
   });
   person.addEventListener("pointermove", (event) => {
     if (press?.id === event.pointerId && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 10) cancelPress();
   });
-  person.addEventListener("pointerup", (event) => {
-    if (press?.id !== event.pointerId) return;
-    if (press.touch && event.timeStamp - press.startedAt >= dutyHoldMs) show();
-    else cancelPress();
-  });
-  for (const type of ["pointercancel", "pointerleave"]) {
+  for (const type of ["pointerup", "pointercancel", "pointerleave"]) {
     person.addEventListener(type, (event) => { if (press?.id === event.pointerId) cancelPress(); });
   }
   person.addEventListener("contextmenu", (event) => {
@@ -940,7 +926,7 @@ function renderDuty() {
         small.textContent = detail;
         person.append(small);
       }
-      bindDutyDetail(person, () => openDutyDetail(date, row, index));
+      bindDutyDetail(person, () => openDutyDetail(row, index));
       bindIssueCard(person, "duty", name, () => {
         if (studentByName(name)) openPerson(name, row.names);
         else toast("该学生未在本机学生库中");
@@ -990,11 +976,13 @@ function moveDormMember(edit, member, target) {
   renderDorm();
 }
 
-async function saveDormLayout(edit, section) {
+async function saveDormLayout(edit) {
+  if (edit.saving) return;
+  edit.saving = true;
   const data = state.dorm;
   const rooms = data.rooms.map((room) => room === edit.room ? { ...room, bedRows: edit.rows, members: edit.members } : room);
   const updated = { ...data, rooms, updatedAt: new Date().toISOString() };
-  for (const button of section.querySelectorAll("button")) button.disabled = true;
+  renderDorm();
   try {
     await dbSet("dorm", updated);
     if (state.dorm === data) {
@@ -1004,6 +992,7 @@ async function saveDormLayout(edit, section) {
       toast("已保存床位");
     }
   } catch {
+    edit.saving = false;
     renderDorm();
     toast("床位保存失败，请重试");
   }
@@ -1022,8 +1011,6 @@ function dormButton(text, className, label, action) {
 function renderDormControls(section, edit) {
   const controls = document.createElement("div");
   controls.className = "dorm-edit-controls";
-  const buttons = document.createElement("div");
-  buttons.className = "dorm-edit-buttons";
   for (const side of dormSides) {
     const pair = document.createElement("div");
     pair.className = "dorm-bed-controls";
@@ -1043,13 +1030,8 @@ function renderDormControls(section, edit) {
     const label = document.createElement("span");
     label.textContent = `${side}侧`;
     pair.append(label, remove, add);
-    buttons.append(pair);
+    controls.append(pair);
   }
-  buttons.append(
-    dormButton("取消", "dorm-control", "取消床位编辑", () => { state.dormEdit = null; renderDorm(); }),
-    dormButton("保存", "dorm-control dorm-save", "保存床位", () => saveDormLayout(edit, section)),
-  );
-  controls.append(buttons);
   section.append(controls);
 }
 
@@ -1113,7 +1095,7 @@ function renderDorm() {
   els.dormCount.textContent = "";
   if (!rooms.length) { els.dormList.append(emptyNode("请在数据管理中导入 dorm-data.js")); return; }
   for (const room of rooms) {
-    const edit = state.dormEdit?.room === room ? state.dormEdit : null;
+    const edit = !state.issueMode && state.dormEdit?.room === room ? state.dormEdit : null;
     const { rows, beds, members } = edit || dormLayout(room);
     const roomNames = members.map((member) => member.name);
     const current = roomNames.filter((name) => statusFor(name) === "在班").length;
@@ -1122,15 +1104,20 @@ function renderDorm() {
     section.className = "dorm-room";
     section.innerHTML = '<div class="dorm-room-head"><div class="dorm-room-label"><h3></h3></div><p class="dorm-room-count"></p><p class="dorm-room-leader"></p></div>';
     section.querySelector("h3").textContent = room.room;
-    section.querySelector(".dorm-room-label").append(dormButton("✏️", "dorm-control dorm-edit-toggle", `编辑 ${room.room} 床位`, () => {
+    const action = edit ? "保存" : "编辑";
+    const pencil = dormButton("✏️", "dorm-control dorm-edit-toggle", `${action} ${room.room} 床位`, () => {
+      if (edit) return saveDormLayout(edit);
       if (state.dormEdit) {
-        toast("请先保存或取消正在编辑的宿舍");
+        toast("请先点 ✏️ 保存正在编辑的宿舍");
         return;
       }
       state.dormEdit = { ...dormLayout(room), room, selected: null, dragged: null };
       renderDorm();
-    }));
-    section.querySelector(".dorm-edit-toggle").disabled = Boolean(edit);
+    });
+    pencil.title = action + "床位";
+    pencil.setAttribute("aria-pressed", String(Boolean(edit)));
+    pencil.disabled = state.issueMode;
+    section.querySelector(".dorm-room-label").append(pencil);
     section.querySelector(".dorm-room-count").textContent = `当前 ${current} 人`;
     section.querySelector(".dorm-room-leader").textContent = `舍长 ${room.leader || "未设置"}`;
     if (edit) renderDormControls(section, edit);
@@ -1172,6 +1159,12 @@ function renderDorm() {
       list.className = "dorm-unassigned";
       for (const member of unassigned) list.append(dormBedCard(member, "", roomNames, edit));
       section.append(heading, list);
+    }
+    if (edit?.saving) {
+      for (const button of section.querySelectorAll("button")) {
+        button.disabled = true;
+        button.draggable = false;
+      }
     }
     els.dormList.append(section);
   }
@@ -1673,6 +1666,7 @@ els.issueModeToggle.addEventListener("click", () => {
   els.issueModeToggle.setAttribute("aria-pressed", String(state.issueMode));
   if (state.issueMode) state.seatingEdit = false;
   if (state.mode === "seating") renderSeating();
+  if (state.mode === "dorm") renderDorm();
   refreshIssueCards();
   toast(state.issueMode ? "问题登记已开启 · 点座位、值日或宿舍姓名" : "问题登记已关闭");
 });
