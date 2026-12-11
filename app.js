@@ -17,7 +17,7 @@ const state = {
   history: {}, autoArchive: true, management: {}, dutyOps: { commissioners: {}, days: {}, debts: {} },
   mode: "find", query: "", genderFilter: "all", findLayout: localStorage.getItem("find-person-layout") === "grid" ? "grid" : "cards", studentSort: localStorage.getItem("find-person-student-sort") || "default", pickMode: false, issueMode: false, seatingEdit: false, seatingPerspective: "teacher", currentPerson: null, pendingPhoto: null,
   impressionDraft: [], personalTagsDraft: [], recordKindDraft: "discipline", disciplineTypeDraft: "课堂", disciplineLevelDraft: "轻微",
-  viewerNames: [], viewerIndex: 0,
+  viewerNames: [], viewerIndex: 0, dormEdit: null,
   picked: new Set(JSON.parse(localStorage.getItem("find-person-picked") || "[]")),
 };
 const $ = (id) => document.getElementById(id);
@@ -31,6 +31,7 @@ const ids = [
 ids.push("personalTagList", "addPersonalTag", "issueModeToggle", "clearBatchNote");
 ids.push("saveBatch", "openSavedBatches", "savedBatchesDialog", "savedBatches", "clearSavedBatches", "batchFeedback", "copyHomeworkMissing", "homeworkCopyStatus");
 ids.push("checkHomework", "homeworkDialog", "homeworkSummary", "homeworkMissingTitle", "homeworkMissing", "homeworkAwayTitle", "homeworkAway");
+ids.push("dutyDetailDialog", "dutyDetailPerson", "dutyDetailFields");
 const els = Object.fromEntries(ids.map((id) => [id, $(id)]));
 
 function openDB() {
@@ -133,13 +134,14 @@ async function importDataFile(file, expectedKind = "auto") {
       state.studentsPack = { version: payload.version, className: payload.className, students: payload.students };
       ensureStudentIds(state.studentsPack);
       state.duty = payload.duty || state.duty; state.dorm = payload.dorm || state.dorm; state.seating = payload.seating || state.seating;
+      if (payload.dorm) state.dormEdit = null;
       await Promise.all([dbSet("students", state.studentsPack), dbSet("duty", state.duty), dbSet("dorm", state.dorm), dbSet("seating", state.seating), dbSet("duty-ops-v1",state.dutyOps)]);
     } else if (variable === "FIND_PERSON_STUDENTS_DATA" && ["auto","students"].includes(expectedKind)) {
       validateStudents(payload); ensureStudentIds(payload); state.studentsPack = payload; await dbSet("students", payload);
     } else if (variable === "FIND_PERSON_DUTY_DATA" && ["auto","duty"].includes(expectedKind)) {
       validateDuty(payload); state.duty = payload; await Promise.all([dbSet("duty", payload),dbSet("duty-ops-v1",state.dutyOps)]);
     } else if (variable === "FIND_PERSON_DORM_DATA" && ["auto","dorm"].includes(expectedKind)) {
-      validateDorm(payload); state.dorm = payload; await dbSet("dorm", payload);
+      validateDorm(payload); state.dorm = payload; state.dormEdit = null; await dbSet("dorm", payload);
     } else if (variable === "FIND_PERSON_SEATING_DATA" && ["auto","seating"].includes(expectedKind)) {
       validateSeating(payload); state.seating = payload; await dbSet("seating", payload);
     } else if (variable === "FIND_PERSON_MANAGEMENT_DATA" && ["auto","management"].includes(expectedKind)) {
@@ -812,9 +814,98 @@ function startSeatDrag(event) {
   document.addEventListener("pointermove",move); document.addEventListener("pointerup",finish); document.addEventListener("pointercancel",finish);
 }
 
-function smallPerson(student, name, status = "在班", subtext = "") {
+function smallPerson(student, name, status = "在班") {
   const person = document.createElement("button"); person.type = "button"; person.className = "duty-person";
-  person.innerHTML = `<span class="mini-photo"><img alt="${name}" src="${imageFor(student)}">${status !== "在班" ? `<b class="mini-status ${statusClass(status)}">${status}</b>` : ""}</span><span>${name}</span>${subtext ? `<small>${subtext}</small>` : ""}`; return person;
+  const photo = document.createElement("span");
+  photo.className = "mini-photo";
+  const image = document.createElement("img");
+  image.alt = "";
+  image.src = imageFor(student);
+  image.draggable = false;
+  photo.append(image);
+  if (status !== "在班") {
+    const badge = document.createElement("b");
+    badge.className = `mini-status ${statusClass(status)}`;
+    badge.textContent = status;
+    photo.append(badge);
+  }
+  const label = document.createElement("span");
+  label.textContent = name;
+  person.append(photo, label);
+  return person;
+}
+
+function openDutyDetail(date, row, index) {
+  if (els.dutyDetailDialog.open) return;
+  const role = row.roles?.[index];
+  const note = row.notes?.[index] || "";
+  const rework = note.match(/(?:^| · )(?:返工|处罚)(?:[：:]\s*([\s\S]*))?(?= · |$)/u);
+  const extra = rework ? note.slice(0, rework.index) + note.slice(rework.index + rework[0].length) : note;
+  const fields = [
+    ["值日区域", row.area],
+    ["值日项目", row.task],
+    ["值日细节", role || "同值日项目"],
+    ["备注", extra.replace(/^ · /u, "").trim()],
+    ["返工原因", rework && (rework[1]?.trim() || "未填写")],
+  ];
+  els.dutyDetailPerson.textContent = `${row.names[index]} · ${date}`;
+  els.dutyDetailFields.replaceChildren();
+  for (const [label, value] of fields) {
+    if (!value) continue;
+    const term = document.createElement("dt");
+    term.textContent = label;
+    const detail = document.createElement("dd");
+    detail.textContent = value;
+    els.dutyDetailFields.append(term, detail);
+  }
+  els.dutyDetailDialog.showModal();
+}
+
+function bindDutyDetail(person, open) {
+  let press = null;
+  let suppressClick = false;
+  function cancelPress() {
+    if (press) clearTimeout(press.timer);
+    press = null;
+  }
+  function show() {
+    cancelPress();
+    suppressClick = true;
+    if (person.isConnected) open();
+  }
+  person.classList.add("duty-person-detail");
+  person.title = "长按或右键查看值日详情";
+  person.setAttribute("aria-keyshortcuts", "Shift+F10");
+  person.addEventListener("pointerdown", (event) => {
+    if (!event.isPrimary || event.button !== 0) return;
+    cancelPress();
+    suppressClick = false;
+    press = { id: event.pointerId, x: event.clientX, y: event.clientY, timer: setTimeout(show, 500) };
+  });
+  person.addEventListener("pointermove", (event) => {
+    if (press?.id === event.pointerId && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 10) cancelPress();
+  });
+  for (const type of ["pointerup", "pointercancel", "pointerleave"]) {
+    person.addEventListener(type, (event) => { if (press?.id === event.pointerId) cancelPress(); });
+  }
+  person.addEventListener("contextmenu", (event) => {
+    event.preventDefault();
+    show();
+  });
+  person.addEventListener("keydown", (event) => {
+    if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return;
+    event.preventDefault();
+    cancelPress();
+    open();
+  });
+  person.addEventListener("click", (event) => {
+    if (!suppressClick) return;
+    suppressClick = false;
+    if (event.detail > 0) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  }, true);
 }
 
 function renderDuty() {
@@ -828,27 +919,245 @@ function renderDuty() {
   const synced=current&&view.lastSync?new Date(view.lastSync).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}):'';
   els.dutyWeekNotice.textContent=!view.connected?'请先连接：导入教室白板只读连接文件。':view.error?view.error+(synced?' · 显示缓存，最后获取 '+synced:' · 暂无当天缓存'):'最后获取 '+(synced||'尚未获取')+' · 仅显示值日App已发布安排';
   if(!plan){els.dutyList.append(emptyNode(!view.connected?'连接后查看所选日期安排':view.error?'暂时无法获取所选日期安排':'该日期尚未发布'));return;}
+  if (plan.assignments.length) els.dutyWeekNotice.textContent += " · 长按头像查看详情";
   for(const row of plan.assignments){
     const section=document.createElement('section');section.className='duty-group';const heading=document.createElement('h3');heading.textContent=row.area+' · '+row.task;section.append(heading);
     const strip=document.createElement('div');strip.className='avatar-strip';
-    row.names.forEach((name,index)=>{const person=document.createElement('button');person.type='button';person.className='duty-person';const photo=document.createElement('span');photo.className='mini-photo';const img=document.createElement('img');img.alt=name;img.src=imageFor(studentByName(name));photo.append(img);const label=document.createElement('span');label.textContent=name;person.append(photo,label);const detail=[row.roles?.[index],row.notes?.[index]].filter(Boolean).join(' · ');if(detail){const small=document.createElement('small');small.textContent=detail;person.append(small);}bindIssueCard(person,'duty',name,()=>{if(studentByName(name))openPerson(name,row.names);else toast('该学生未在本机学生库中');});strip.append(person);});
+    row.names.forEach((name, index) => {
+      const person = smallPerson(studentByName(name), name);
+      const detail = [row.roles?.[index], row.notes?.[index]].filter(Boolean).join(" · ");
+      if (detail) {
+        const small = document.createElement("small");
+        small.textContent = detail;
+        person.append(small);
+      }
+      bindDutyDetail(person, () => openDutyDetail(date, row, index));
+      bindIssueCard(person, "duty", name, () => {
+        if (studentByName(name)) openPerson(name, row.names);
+        else toast("该学生未在本机学生库中");
+      });
+      strip.append(person);
+    });
     section.append(strip);els.dutyList.append(section);
   }
 }
 
+const dormSides = ["左", "右"];
+
+function dormLayout(room) {
+  const rows = { 左: 0, 右: 0 };
+  for (const side of dormSides) {
+    const count = room.bedRows?.[side];
+    if (Number.isInteger(count) && count > 0 && count <= 99) rows[side] = count;
+  }
+  const beds = new Map();
+  const members = room.members.map((raw) => typeof raw === "string" ? { name: raw } : { ...raw });
+  for (const member of members) {
+    const bed = String(member.bed || "").normalize("NFKC").trim().match(/^([左右])\s*(\d{1,2})\s*([上下])铺?$/u);
+    const row = Number(bed?.[2]);
+    const slot = row ? `${bed[1]}${row}${bed[3]}` : "";
+    if (!slot || beds.has(slot)) {
+      member.bed = "";
+      continue;
+    }
+    rows[bed[1]] = Math.max(rows[bed[1]], row);
+    member.bed = slot;
+    beds.set(slot, member);
+  }
+  return { rows, beds, members };
+}
+
+function moveDormMember(edit, member, target) {
+  const other = edit.beds.get(target);
+  const previous = member.bed;
+  if (previous) {
+    if (other) edit.beds.set(previous, other);
+    else edit.beds.delete(previous);
+  }
+  if (other) other.bed = previous;
+  member.bed = target;
+  edit.beds.set(target, member);
+  edit.selected = null;
+  renderDorm();
+}
+
+async function saveDormLayout(edit, section) {
+  const data = state.dorm;
+  const rooms = data.rooms.map((room) => room === edit.room ? { ...room, bedRows: edit.rows, members: edit.members } : room);
+  const updated = { ...data, rooms, updatedAt: new Date().toISOString() };
+  for (const button of section.querySelectorAll("button")) button.disabled = true;
+  try {
+    await dbSet("dorm", updated);
+    if (state.dorm === data) {
+      state.dorm = updated;
+      state.dormEdit = null;
+      renderDorm();
+      toast("已保存床位");
+    }
+  } catch {
+    renderDorm();
+    toast("床位保存失败，请重试");
+  }
+}
+
+function dormButton(text, className, label, action) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = text;
+  button.className = className;
+  button.setAttribute("aria-label", label);
+  button.addEventListener("click", action);
+  return button;
+}
+
+function renderDormControls(section, edit) {
+  const controls = document.createElement("div");
+  controls.className = "dorm-edit-controls";
+  const hint = document.createElement("p");
+  hint.setAttribute("role", "status");
+  hint.textContent = edit.selected ? `已选 ${edit.selected.name}，点目标床位移动或互换` : "点选头像，再点目标床位。空出末排后可减床。";
+  controls.append(hint);
+  const buttons = document.createElement("div");
+  buttons.className = "dorm-edit-buttons";
+  for (const side of dormSides) {
+    const pair = document.createElement("div");
+    pair.className = "dorm-bed-controls";
+    const change = (direction) => {
+      const row = edit.rows[side];
+      if (direction < 0 && ["上", "下"].some((level) => edit.beds.has(`${side}${row}${level}`))) {
+        toast("请先移走这一排的学生");
+        return;
+      }
+      edit.rows[side] += direction;
+      renderDorm();
+    };
+    const remove = dormButton("−", "dorm-control", `减少${side}侧一排床位`, () => change(-1));
+    const add = dormButton("+", "dorm-control", `增加${side}侧一排床位`, () => change(1));
+    remove.disabled = !edit.rows[side];
+    add.disabled = edit.rows[side] >= 99;
+    pair.append(`${side}侧`, remove, add);
+    buttons.append(pair);
+  }
+  buttons.append(
+    dormButton("取消", "dorm-control", "取消床位编辑", () => { state.dormEdit = null; renderDorm(); }),
+    dormButton("保存", "dorm-control dorm-save", "保存床位", () => saveDormLayout(edit, section)),
+  );
+  controls.append(buttons);
+  section.append(controls);
+}
+
+function dormBedCard(member, slot, roomNames, edit) {
+  const cell = document.createElement("div");
+  cell.className = "dorm-bed-cell";
+  const person = member ? smallPerson(studentByName(member.name), member.name, statusFor(member.name)) : null;
+  const label = member?.name || "空床";
+  if (slot) cell.dataset.bed = slot;
+  if (edit) {
+    const select = () => {
+      if (slot && edit.selected && edit.selected !== member) {
+        moveDormMember(edit, edit.selected, slot);
+        return;
+      }
+      edit.selected = edit.selected === member ? null : member;
+      renderDorm();
+    };
+    const button = person || dormButton(label, "dorm-empty-bed", slot + label, select);
+    if (person) {
+      button.setAttribute("aria-label", slot ? `${member.name}，${slot}` : member.name);
+      button.setAttribute("aria-pressed", String(edit.selected === member));
+      button.addEventListener("click", select);
+      button.draggable = true;
+      button.addEventListener("dragstart", (event) => {
+        edit.dragged = member;
+        event.dataTransfer.setData("text/plain", "dorm-bed");
+        event.dataTransfer.effectAllowed = "move";
+      });
+      button.addEventListener("dragend", () => { edit.dragged = null; });
+    }
+    if (slot) {
+      cell.addEventListener("dragover", (event) => {
+        if (edit.dragged && edit.dragged !== member) event.preventDefault();
+      });
+      cell.addEventListener("drop", (event) => {
+        if (!edit.dragged || edit.dragged === member) return;
+        event.preventDefault();
+        moveDormMember(edit, edit.dragged, slot);
+        edit.dragged = null;
+      });
+    }
+    cell.append(button);
+  } else if (person) {
+    if (slot) person.setAttribute("aria-description", slot);
+    bindIssueCard(person, "dorm", member.name, () => openPerson(member.name, roomNames));
+    cell.append(person);
+  } else {
+    const empty = document.createElement("span");
+    empty.className = "dorm-empty-bed";
+    empty.textContent = label;
+    cell.append(empty);
+  }
+  return cell;
+}
+
 function renderDorm() {
-  els.dormList.replaceChildren(); const rooms = state.dorm?.rooms || [];
-  els.dormCount.textContent = rooms.length ? `${rooms.length} 间 · ${rooms.reduce((n,r) => n+r.members.length,0)} 人` : "";
+  els.dormList.replaceChildren();
+  const rooms = state.dorm?.rooms || [];
+  let currentTotal = 0;
+  els.dormCount.textContent = "";
   if (!rooms.length) { els.dormList.append(emptyNode("请在数据管理中导入 dorm-data.js")); return; }
-  rooms.forEach((room) => {
-    const section = document.createElement("section"); section.className = "dorm-room";
-    const absent = room.members.filter((m) => statusFor(typeof m === "string" ? m : m.name) !== "在班").length;
-    section.innerHTML = `<div class="dorm-room-head"><div><h3>${room.room}</h3><p>舍长：${room.leader || "未设置"}</p></div><span>当前${room.members.length - absent}人【共${room.members.length}人 · ${absent}人不在班】</span></div><div class="dorm-members"></div>`;
-    const grid = section.querySelector(".dorm-members");
-    const roomNames = room.members.map((raw) => typeof raw === "string" ? raw : raw.name);
-    room.members.forEach((raw) => { const member = typeof raw === "string" ? {name:raw} : raw; const person = smallPerson(studentByName(member.name), member.name, statusFor(member.name), member.bed || ""); bindIssueCard(person, "dorm", member.name, () => openPerson(member.name, roomNames)); grid.append(person); });
+  for (const room of rooms) {
+    const edit = state.dormEdit?.room === room ? state.dormEdit : null;
+    const { rows, beds, members } = edit || dormLayout(room);
+    const roomNames = members.map((member) => member.name);
+    const current = roomNames.filter((name) => statusFor(name) === "在班").length;
+    currentTotal += current;
+    const section = document.createElement("section");
+    section.className = "dorm-room";
+    section.innerHTML = '<div class="dorm-room-head"><div class="dorm-room-label"><h3></h3></div><p class="dorm-room-count"></p><p class="dorm-room-leader"></p></div>';
+    section.querySelector("h3").textContent = room.room;
+    section.querySelector(".dorm-room-label").append(dormButton("✏️", "dorm-control dorm-edit-toggle", `编辑 ${room.room} 床位`, () => {
+      if (state.dormEdit) {
+        toast("请先保存或取消正在编辑的宿舍");
+        return;
+      }
+      state.dormEdit = { ...dormLayout(room), room, selected: null, dragged: null };
+      renderDorm();
+    }));
+    section.querySelector(".dorm-edit-toggle").disabled = Boolean(edit);
+    section.querySelector(".dorm-room-count").textContent = `当前 ${current} 人`;
+    section.querySelector(".dorm-room-leader").textContent = `舍长 ${room.leader || "未设置"}`;
+    if (edit) renderDormControls(section, edit);
+    const layout = document.createElement("div");
+    layout.className = "dorm-bed-layout";
+    for (const side of dormSides) {
+      const sideGrid = document.createElement("div");
+      sideGrid.className = "dorm-bed-side";
+      sideGrid.setAttribute("aria-label", `${side}侧床位`);
+      for (let row = 1; row <= rows[side]; row++) {
+        const pair = document.createElement("div");
+        pair.className = "dorm-bed-pair";
+        for (const level of ["上", "下"]) {
+          const bed = `${side}${row}${level}`;
+          pair.append(dormBedCard(beds.get(bed), bed, roomNames, edit));
+        }
+        sideGrid.append(pair);
+      }
+      layout.append(sideGrid);
+    }
+    if (rows.左 || rows.右) section.append(layout);
+    const unassigned = members.filter((member) => !member.bed);
+    if (unassigned.length) {
+      const heading = document.createElement("h4");
+      heading.className = "dorm-unassigned-title";
+      heading.textContent = "未分床位";
+      const list = document.createElement("div");
+      list.className = "dorm-unassigned";
+      for (const member of unassigned) list.append(dormBedCard(member, "", roomNames, edit));
+      section.append(heading, list);
+    }
     els.dormList.append(section);
-  });
+  }
+  els.dormCount.textContent = `${rooms.length} 间 · 当前 ${currentTotal} 人`;
 }
 
 function renderWhere() {
@@ -1054,17 +1363,6 @@ function renderSavedBatches(entries) {
 
     const tools = document.createElement("div");
     tools.className = "saved-batch-tools";
-    if (issueTitle) {
-      const cloud = document.createElement("button");
-      cloud.type = "button";
-      cloud.className = "saved-batch-cloud";
-      cloud.textContent = "☁️";
-      cloud.title = "服务器功能待接入";
-      cloud.setAttribute("aria-label", "发送问题名单到服务器，待接入");
-      cloud.disabled = true;
-      tools.append(cloud);
-      front.classList.add("has-issue-cloud");
-    }
     const more = document.createElement("button");
     more.type = "button";
     more.className = "saved-batch-more";
@@ -1099,6 +1397,16 @@ function renderSavedBatches(entries) {
       } catch { window.alert("删除失败，请重试"); }
     };
     actions.append(complete, remove);
+    if (issueTitle) {
+      const upload = document.createElement("button");
+      upload.type = "button";
+      upload.className = "saved-batch-upload";
+      upload.textContent = "上传";
+      upload.title = "服务器功能待接入";
+      upload.setAttribute("aria-label", "上传（服务器功能待接入）");
+      upload.disabled = true;
+      actions.append(upload);
+    }
     front.append(card, tools);
     row.append(front, actions);
     els.savedBatches.append(row);
@@ -1352,7 +1660,7 @@ els.issueModeToggle.addEventListener("click", () => {
 });
 els.dataButton.addEventListener("click", () => { renderDataStatus(); els.dataDialog.showModal(); }); els.exportStudents.addEventListener("click", () => exportJS("FIND_PERSON_STUDENTS_DATA",state.studentsPack,`students-data-${TODAY}.js`)); els.exportDorm.addEventListener("click", () => exportJS("FIND_PERSON_DORM_DATA",state.dorm,`dorm-data-${TODAY}.js`)); els.exportSeating.addEventListener("click", () => exportJS("FIND_PERSON_SEATING_DATA",state.seating,`seating-data-${state.seating?.date || TODAY}.js`));
 els.exportManagement.addEventListener("click", () => exportJS("FIND_PERSON_MANAGEMENT_DATA",managementExportPayload(),`management-data-${TODAY}.js`));
-els.forgetData.addEventListener("click", async () => { if (!window.confirm("确定清除这台设备上的学生、值日、宿舍、座位、历史留存、管理记录和待办名单吗？请先导出需要的备份。")) return; await clearDB(); state.studentsPack=state.duty=state.dorm=state.seating=null; state.whereabouts={}; state.leaves={}; state.history={}; state.management={}; state.dutyOps=normalizeDutyOps(null); state.autoArchive=true; els.autoArchive.checked=true; state.picked.clear(); persistPicked(); updateBatchCount([]); els.dataDialog.close(); renderAll(); toast("已清除本机全部数据"); });
+els.forgetData.addEventListener("click", async () => { if (!window.confirm("确定清除这台设备上的学生、值日、宿舍、座位、历史留存、管理记录和待办名单吗？请先导出需要的备份。")) return; await clearDB(); state.studentsPack=state.duty=state.dorm=state.seating=state.dormEdit=null; state.whereabouts={}; state.leaves={}; state.history={}; state.management={}; state.dutyOps=normalizeDutyOps(null); state.autoArchive=true; els.autoArchive.checked=true; state.picked.clear(); persistPicked(); updateBatchCount([]); els.dataDialog.close(); renderAll(); toast("已清除本机全部数据"); });
 els.batchNote.value = localStorage.getItem("find-person-note") || "";
 els.clearBatchNote.hidden = !els.batchNote.value;
 els.batchNote.addEventListener("input", updateBatchNote);

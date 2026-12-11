@@ -11,7 +11,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.svg">
-  <link rel="stylesheet" href="styles.css?v=20261211-issue-mode">
+  <link rel="stylesheet" href="styles.css?v=20261212-dorm-beds">
 <style data-touch-zoom-lock>
   :where(html, body) { touch-action: pan-x pan-y; }
   :where(body *) { touch-action: manipulation; }
@@ -136,6 +136,16 @@
       </nav>
     </div>
   </main>
+
+  <dialog id="dutyDetailDialog" class="duty-detail-dialog" aria-labelledby="dutyDetailTitle">
+    <form method="dialog">
+      <div class="dialog-head"><h2 id="dutyDetailTitle">值日详情</h2><button value="close" aria-label="关闭值日详情" autofocus>×</button></div>
+      <div class="dialog-scroll">
+        <p id="dutyDetailPerson"></p>
+        <dl id="dutyDetailFields"></dl>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="homeworkDialog" class="homework-dialog" aria-labelledby="homeworkTitle">
     <form method="dialog">
@@ -304,7 +314,7 @@
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="app.js?v=20261211-issue-mode" defer></script>
+  <script src="app.js?v=20261212-dorm-beds" defer></script>
   <script src="duty-readonly.js?v=20261202-mobile" defer></script>
   <script src="seating-readonly.js?v=20261202-mobile" defer></script>
 </body>
