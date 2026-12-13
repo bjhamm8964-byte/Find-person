@@ -145,7 +145,17 @@ async function importDataFile(file, expectedKind = "auto") {
     } else if (variable === "FIND_PERSON_SEATING_DATA" && ["auto","seating"].includes(expectedKind)) {
       validateSeating(payload); state.seating = payload; await dbSet("seating", payload);
     } else if (variable === "FIND_PERSON_MANAGEMENT_DATA" && ["auto","management"].includes(expectedKind)) {
-      validateManagement(payload); state.management = payload.profiles; migrateDutyParticipation(state.management); if (payload.dutyOps) state.dutyOps = normalizeDutyOps(payload.dutyOps); await Promise.all([dbSet("management-v1", state.management),dbSet("duty-ops-v1",state.dutyOps)]);
+      validateManagement(payload);
+      const batches = payload.savedBatches && mergeBatches(await dbGet(savedBatchesKey) || [], payload.savedBatches);
+      const profiles = payload.profiles;
+      migrateDutyParticipation(profiles);
+      const ops = payload.dutyOps ? normalizeDutyOps(payload.dutyOps) : state.dutyOps;
+      const changes = [["management-v1", profiles], ["duty-ops-v1", ops]];
+      if (batches) changes.push([savedBatchesKey, batches]);
+      await dbSetMany(changes);
+      state.management = profiles;
+      state.dutyOps = ops;
+      if (batches) updateBatchCount(batches);
     } else throw new Error("数据包类型与导入口不一致");
     state.picked = new Set([...state.picked].filter((name) => studentByName(name)));
     persistPicked(); renderAll();
@@ -626,7 +636,7 @@ async function saveDiscipline() {
   profile.updatedAt = new Date().toISOString(); state.management[name] = profile;
   await dbSet("management-v1", state.management); els.disciplineFact.value = ""; renderManagementSummary(); setManagementView("summary"); renderDataStatus(); renderStudents(); toast(state.recordKindDraft === "contribution" ? "贡献记录已保存" : "违纪记录已保存");
 }
-function managementExportPayload() { return { version: 5, updatedAt: new Date().toISOString(), profiles: state.management, dutyOps: state.dutyOps }; }
+async function managementExportPayload() { return { version: 6, savedBatches: await dbGet(savedBatchesKey) || [], updatedAt: new Date().toISOString(), profiles: state.management, dutyOps: state.dutyOps }; }
 
 function persistPicked() {
   localStorage.setItem("find-person-picked", JSON.stringify([...state.picked]));
@@ -1235,13 +1245,36 @@ const issueUploadFile = $("issueUploadFile");
 let pendingIssueUpload = null;
 let issueUploading = false;
 
+function mergeBatches(current, incoming) {
+  const merged = new Map(current.map(row => [row.id, row]));
+  if (!Array.isArray(incoming)) throw Error("待办格式错误");
+  for (const row of incoming) {
+    if (!row || typeof row.id !== "string" || !row.id || !Number.isFinite(Date.parse(row.savedAt)) ||
+        !Array.isArray(row.names) || row.names.some(n => typeof n !== "string" || !n.trim()) ||
+        (row.note != null && typeof row.note !== "string") ||
+        (row.issueKind && (!Object.hasOwn(issueTitles, row.issueKind) || !/^\d{4}-\d\d-\d\d$/.test(row.issueDate) ||
+          row.id !== issueGroupId(row.issueKind,row.issueDate))) ||
+        (row.repeats != null && (!Array.isArray(row.repeats) || row.repeats.some(r =>
+          !row.names.includes(r?.name) || !/^[0-9a-f]{32}$/.test(r.repeat))))) throw Error("待办记录损坏，未导入");
+    const old = merged.get(row.id);
+    if (!old) merged.set(row.id, row);
+    else if (row.issueKind) {
+      const repeats = new Map([...(old.repeats || []), ...(row.repeats || [])].map(r => [r.repeat, r]));
+      const names = [...new Set([...old.names, ...row.names])];
+      const next = {...old, names, repeats:[...repeats.values()]};
+      if (names.length > old.names.length || repeats.size > (old.repeats?.length || 0)) delete next.completedAt;
+      merged.set(row.id, next);
+    }
+  }
+  return [...merged.values()].sort((a,b) => Date.parse(b.savedAt)-Date.parse(a.savedAt));
+}
+
 function openIssueUpload(entry) {
   pendingIssueUpload = {
-    kind: entry.issueKind,
-    names: [...new Set(entry.names)],
-    requestId: crypto.randomUUID().replaceAll("-", ""),
+    kind: entry.issueKind, date: entry.issueDate,
+    records: [...new Set(entry.names)].map(name => ({name})).concat(entry.repeats || []),
   };
-  $("issueUploadSummary").textContent = `${issueTitles[entry.issueKind]} · ${pendingIssueUpload.names.length} 人。上传会替换云端同类名单。`;
+  $("issueUploadSummary").textContent = issueTitles[entry.issueKind] + " · " + entry.issueDate + " · " + pendingIssueUpload.records.length + " 条。只追加新登记，已上传的记录不会重复计入。";
   issueUploadMessage.textContent = presenceConnection() ? "" : "首次使用，请导入值日 App 的教师管理连接文件。";
   issueUploadSubmit.disabled = !presenceConnection();
   issueUploadDialog.showModal();
@@ -1270,13 +1303,10 @@ issueUploadSubmit.onclick = async () => {
   close.disabled = choose.disabled = issueUploadSubmit.disabled = true;
   issueUploadMessage.textContent = "正在上传…";
   try {
-    const current = await presenceRequest(connection, { action: "issues-read" });
-    const revision = current.lists?.[snapshot.kind]?.revision;
-    if (revision === undefined) throw Error("服务器未返回该分类的版本");
-    if (JSON.stringify(connection) !== JSON.stringify(presenceConnection())) throw Error("连接已变化，请重新上传");
-    await presenceRequest(connection, { action: "issues-send", ...snapshot, expectedRevision: revision });
+    const result = await presenceRequest(connection, {action:"issues-add", ...snapshot});
+    if (result.protocol !== 2) throw Error("云端版本不匹配，请刷新后重试");
     pendingIssueUpload = null;
-    issueUploadMessage.textContent = "已上传。可在值日 App 获取问题登记人员。";
+    issueUploadMessage.textContent = "新增 " + result.changed + " 条。可在值日 App 获取问题登记人员。";
   } catch (error) {
     issueUploadMessage.textContent = error.name === "AbortError" ? "连接超时，请重试" : error.message;
   } finally {
@@ -1319,13 +1349,16 @@ async function registerIssue(kind, name) {
   const date = localDateKey();
   const id = issueGroupId(kind, date);
   const savedAt = new Date().toISOString();
+  const repeat = savedIssueGroups.some(group => group.id === id && group.names.includes(name));
+  if (repeat && !confirm(name + " 今天已登记过该类问题。确认另记一次？再次上传原记录无需另记。")) return;
   let added = false;
   try {
     const entries = await updateSavedBatches((items) => {
       const previous = items.find((item) => item.id === id);
-      if (previous?.names.includes(name)) return items;
+      if (previous?.names.includes(name) && !repeat) return items;
       added = true;
-      const entry = { id, savedAt, issueKind: kind, issueDate: date, names: [...(previous?.names || []), name], note: "" };
+      const entry = { id, savedAt, issueKind: kind, issueDate: date, names: [...new Set([...(previous?.names || []), name])], note: previous?.note || "", repeats: [...(previous?.repeats || [])] };
+      if (previous?.names.includes(name)) entry.repeats.push({name,repeat:crypto.randomUUID().replaceAll("-","")});
       return [entry, ...items.filter((item) => item.id !== id)];
     });
     if (els.savedBatchesDialog.open) renderSavedBatches(entries);
@@ -1390,7 +1423,7 @@ function renderSavedBatches(entries) {
       const copy = document.createElement("span");
       copy.className = "issue-summary-copy";
       const meta = document.createElement("small");
-      meta.textContent = `${entry.issueDate} · ${entry.names.length} 人`;
+      meta.textContent = entry.issueDate + " · " + entry.names.length + " 人 · " + (entry.names.length + (entry.repeats?.length || 0)) + " 条";
       label.textContent = issueTitle;
       copy.append(label, meta);
       header.append(copy);
@@ -1731,7 +1764,7 @@ els.issueModeToggle.addEventListener("click", () => {
   toast(state.issueMode ? "问题登记已开启 · 点座位、值日或宿舍姓名" : "问题登记已关闭");
 });
 els.dataButton.addEventListener("click", () => { renderDataStatus(); els.dataDialog.showModal(); }); els.exportStudents.addEventListener("click", () => exportJS("FIND_PERSON_STUDENTS_DATA",state.studentsPack,`students-data-${TODAY}.js`)); els.exportDorm.addEventListener("click", () => exportJS("FIND_PERSON_DORM_DATA",state.dorm,`dorm-data-${TODAY}.js`)); els.exportSeating.addEventListener("click", () => exportJS("FIND_PERSON_SEATING_DATA",state.seating,`seating-data-${state.seating?.date || TODAY}.js`));
-els.exportManagement.addEventListener("click", () => exportJS("FIND_PERSON_MANAGEMENT_DATA",managementExportPayload(),`management-data-${TODAY}.js`));
+els.exportManagement.addEventListener("click", async () => exportJS("FIND_PERSON_MANAGEMENT_DATA",await managementExportPayload(),`management-data-${TODAY}.js`));
 els.forgetData.addEventListener("click", async () => { if (!window.confirm("确定清除这台设备上的学生、值日、宿舍、座位、历史留存、管理记录和待办名单吗？请先导出需要的备份。")) return; await clearDB(); state.studentsPack=state.duty=state.dorm=state.seating=state.dormEdit=null; state.whereabouts={}; state.leaves={}; state.history={}; state.management={}; state.dutyOps=normalizeDutyOps(null); state.autoArchive=true; els.autoArchive.checked=true; state.picked.clear(); persistPicked(); updateBatchCount([]); els.dataDialog.close(); renderAll(); toast("已清除本机全部数据"); });
 els.batchNote.value = localStorage.getItem("find-person-note") || "";
 els.clearBatchNote.hidden = !els.batchNote.value;
